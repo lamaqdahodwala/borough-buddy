@@ -143,7 +143,8 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
     await db.query("select set_config('app.building_id',$1,false)",[buildingId]);
     const diagnostic=await db.query("select status,summary from agent_runs where building_id=$1 order by created_at desc limit 1",[buildingId]);
     await db.query("reset role");
-    assert.ok(pending.rows.length>=5,"planner should create a compatible group; run="+JSON.stringify(diagnostic.rows[0]));
+    const seedState=await db.query("select (select count(*) from resident_profiles where building_id=$1 and opted_in_to_planning) as profiles,(select count(*) from resident_interests where building_id=$1) as interests,(select count(*) from amenities where building_id=$1 and verification_status='verified') as venues,(select count(*) from public.worker_enabled_buildings where id=$1) as enabled",[buildingId]);
+    assert.ok(pending.rows.length>=5,"planner should create a compatible group; run="+JSON.stringify(diagnostic.rows[0])+"; seed="+JSON.stringify(seedState.rows[0])+"; worker="+JSON.stringify({stdout:plan.stdout,stderr:plan.stderr,status:plan.status}));
     const eventId=String(pending.rows[0].event_id);
     const invitees=new Set(pending.rows.filter((r)=>String(r.event_id)===eventId).map((r)=>String(r.user_id)));
     assert.equal(invitees.size,6,"all six opted-in eligible residents should be invited");
