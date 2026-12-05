@@ -120,7 +120,7 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
       const email = "resident-"+n+"-"+tag+"@boroughbuddy.test";
       const cookie = await signIn(email,"Resident "+n);
       const join = await call(cookie,"/api/buildings/join","POST",{inviteCode});
-      assert.equal(join.response.status,201);
+      assert.equal(join.response.status,201,JSON.stringify(join.payload));
       const profile = {
         firstName:"Resident "+n, isAdult:true, interests:["coffee","walking"], accessibilityNeeds:[],
         socialStyle:"easygoing", availability:Array.from({length:7},(_,weekday)=>({weekday,startMinute:480,endMinute:1320})),
