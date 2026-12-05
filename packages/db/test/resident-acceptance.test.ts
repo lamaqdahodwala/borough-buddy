@@ -139,7 +139,8 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
     const plan=spawnSync("pnpm",["--filter","@boroughbuddy/worker","run-once",buildingId],{cwd:root,env:runtime,encoding:"utf8",timeout:45_000});
     assert.equal(plan.status,0,plan.stderr||plan.stdout);
     const pending=await db.query("select event_id,user_id from event_invites where building_id=$1 and status='pending' order by created_at",[buildingId]);
-    assert.ok(pending.rows.length>=5,"planner should create a compatible group");
+    const diagnostic=await db.query("select status,summary from agent_runs where building_id=$1 order by created_at desc limit 1",[buildingId]);
+    assert.ok(pending.rows.length>=5,"planner should create a compatible group; run="+JSON.stringify(diagnostic.rows[0]));
     const eventId=String(pending.rows[0].event_id);
     const invitees=new Set(pending.rows.filter((r)=>String(r.event_id)===eventId).map((r)=>String(r.user_id)));
     assert.equal(invitees.size,6,"all six opted-in eligible residents should be invited");
