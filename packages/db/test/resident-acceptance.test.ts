@@ -98,7 +98,7 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
   const inviteHash = createHash("sha256").update(inviteCode).digest("hex");
   const boundary = { type: "Polygon", coordinates: [[[-74,40.70],[-73.95,40.70],[-73.95,40.74],[-74,40.74],[-74,40.70]]] };
   try {
-    await waitFor(mail + "/healthz");
+    await waitFor(mail + "/api/v1/messages?limit=1");
     for (const role of ["borough_api","borough_auth","borough_worker","borough_agent"]) {
       await db.query("alter role " + role + " with login password '" + role + "'");
     }
@@ -161,7 +161,7 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
     assert.equal((await call(residents[6].cookie,"/api/events/"+eventId+"/messages")).response.status,404);
     assert.equal((await call(invited[0].cookie,"/api/events/"+eventId+"/participants/"+invited[1].id+"/block","POST",{})).response.status,201);
     const blockedView=await call(invited[1].cookie,"/api/events/"+eventId+"/messages");
-    assert.ok(!JSON.stringify(blockedView.payload).includes(message),"blocked participants must not see each otherÈ›y¯ßyŸs messages");
+    assert.ok(!JSON.stringify(blockedView.payload).includes(message),"blocked participants must not see each other√©√ùy√∏¬ßy√ôs messages");
 
     await db.query("update events set status='completed',starts_at=now()-interval '2 hours',ends_at=now()-interval '1 hour',updated_at=now() where id=$1",[eventId]);
     for(const resident of invited.slice(0,4)) {
