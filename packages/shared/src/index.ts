@@ -167,6 +167,7 @@ export interface ResidentContext {
   facilities: readonly CuratedPlace[];
   amenities: readonly CuratedPlace[];
   recentCategoryCounts: ReadonlyMap<string, number>;
+  repeatInterests: readonly Interest[];
   activeEventCount: number;
   minimumGroupSize: number;
   maximumGroupSize: number;

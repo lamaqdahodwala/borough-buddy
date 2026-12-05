@@ -185,12 +185,14 @@ function slotIsOpen(
 }
 
 function chooseInterest(context: ResidentContext): Interest | null {
-  const recent = context.recentCategoryCounts;
   const candidates = Array.from(context.interestCounts.entries())
     .filter(([, count]) => count >= context.minimumGroupSize)
     .sort((a, b) => b[1] - a[1]);
+  const repeatInterests = new Set(context.repeatInterests);
+  const repeatCandidate = candidates.find(([interest]) => repeatInterests.has(interest));
+  if (repeatCandidate) return repeatCandidate[0];
   for (const [interest] of candidates) {
-    if ((recent.get(activityCatalog[interest].category) ?? 0) === 0) {
+    if ((context.recentCategoryCounts.get(activityCatalog[interest].category) ?? 0) === 0) {
       return interest;
     }
   }
@@ -306,6 +308,7 @@ export function planEvent(
     interestCounts: Array.from(context.interestCounts.entries()).sort(),
     availabilityCounts: Array.from(context.availabilityCounts.entries()).sort(),
     recentCategoryCounts: Array.from(context.recentCategoryCounts.entries()).sort(),
+    repeatInterests: [...context.repeatInterests].sort(),
   });
   const inputHash = createHash("sha256").update(aggregate).digest("hex");
   if (context.eligibleResidentCount < context.minimumGroupSize) {

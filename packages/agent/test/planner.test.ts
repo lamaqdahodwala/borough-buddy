@@ -32,6 +32,7 @@ function context(overrides: Partial<ResidentContext> = {}): ResidentContext {
     facilities: [],
     amenities: [venue],
     recentCategoryCounts: new Map(),
+    repeatInterests: [],
     activeEventCount: 0,
     minimumGroupSize: 4,
     maximumGroupSize: 6,
@@ -66,6 +67,18 @@ describe("deterministic event planning", () => {
     assert.equal(first.inputHash, second.inputHash);
     assert.equal(first.proposal?.startsAt.toISOString(), second.proposal?.startsAt.toISOString());
     assert.equal(first.proposal?.place.id, second.proposal?.place.id);
+  });
+
+  it("prioritizes a mutually requested follow-up over category cooldown", () => {
+    const result = planEvent(
+      context({
+        recentCategoryCounts: new Map([["coffee-walk", 1]]),
+        repeatInterests: ["coffee"],
+      }),
+      now,
+    );
+    assert.ok(result.proposal, result.reasonCodes.join(", "));
+    assert.equal(result.proposal.category, "coffee-walk");
   });
 
   it("rejects a verified venue that cannot accommodate the shared accessibility needs", () => {

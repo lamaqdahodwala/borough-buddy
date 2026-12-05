@@ -2,7 +2,7 @@
 
 Borough Buddy helps apartment neighbors meet through small, free gatherings. Residents join with a building invite, share interests and availability, browse coordinated meetups, RSVP or waitlist, get updates, and leave private feedback.
 
-The Codex Pro coordinator workflow proposes small private gatherings, requires enough residents to accept before confirmation, and supports participant messaging once a gathering is confirmed. Follow-up gatherings are opt-in invitations; there is no automatic recurring enrollment or direct messaging outside an event group.
+The Codex Pro coordinator workflow proposes small private gatherings, requires enough residents to accept before confirmation, and supports participant messaging once a gathering is confirmed. When enough attendees privately ask to meet again, the next eligible weekly planning run prioritizes that activity and sends fresh invitations to a compatible cohort. Follow-up gatherings are opt-in invitations; there is no automatic recurring enrollment or direct messaging outside an event group.
 
 ## What is implemented
 
@@ -95,7 +95,7 @@ pnpm agent:run -- <building-uuid>
 
 ## Privacy and safety
 
-- The planner receives group counts only. Names, emails, apartment numbers, and feedback comments never enter its context.
+- The planner receives group counts and qualifying activity tags only. Names, emails, apartment numbers, and feedback comments never enter its context.
 - Small interest, availability, and accessibility groups are suppressed before the planner sees them.
 - Only curator-verified, free public venues inside the loaded pilot boundary are planner-visible.
 - The planner cannot publish through an unrestricted database connection. Its publication function checks the active building context, running agent run, opt-in/building flags, venue, schedule, group size, content, and active-event limits.

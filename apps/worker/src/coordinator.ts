@@ -41,6 +41,9 @@ function toContext(value: JsonObject): ResidentContext {
     facilities: places.filter((place) => place.kind === "facility"),
     amenities: places.filter((place) => place.kind === "amenity"),
     recentCategoryCounts: asCountMap(value.recentCategoryCounts, String),
+    repeatInterests: Array.isArray(value.repeatInterests)
+      ? (value.repeatInterests as Interest[])
+      : [],
     activeEventCount: Number(value.activeEventCount ?? 0),
     minimumGroupSize: Number(value.minimumGroupSize ?? 4),
     maximumGroupSize: Number(value.maximumGroupSize ?? 12),
@@ -58,9 +61,11 @@ function weekKey(date: Date): string {
   return value.getUTCFullYear() + "-W" + String(week).padStart(2, "0");
 }
 
-export async function coordinateBuilding(buildingId: string): Promise<string | null> {
+export async function coordinateBuilding(
+  buildingId: string,
+  now = new Date(),
+): Promise<string | null> {
   if (process.env.GLOBAL_AGENT_ENABLED !== "true") return null;
-  const now = new Date();
   const runId = v7();
   const idempotencyKey = "building:" + buildingId + ":week:" + weekKey(now);
   const client = await agentPool.connect();

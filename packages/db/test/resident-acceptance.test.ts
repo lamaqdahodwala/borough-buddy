@@ -82,16 +82,6 @@ async function call(cookie: string, path: string, method = "GET", body?: unknown
   return { response, payload };
 }
 
-function localStart(days: number, hour: number) {
-  const tz = "America/New_York";
-  const get = (parts: Intl.DateTimeFormatPart[], type: string) => Number(parts.find((p) => p.type === type)?.value ?? "0");
-  const dateParts = new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(Date.now() + days * 86_400_000));
-  const guess = Date.UTC(get(dateParts, "year"), get(dateParts, "month") - 1, get(dateParts, "day"), hour);
-  const represented = new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(new Date(guess));
-  const localAsUtc = Date.UTC(get(represented, "year"), get(represented, "month") - 1, get(represented, "day"), get(represented, "hour"), get(represented, "minute"), get(represented, "second"));
-  return new Date(guess + guess - localAsUtc);
-}
-
 test("six resident signup through a confirmed, private follow-up", { timeout: 240_000 }, async () => {
   const areaId = randomUUID();
   const buildingId = randomUUID();
@@ -191,13 +181,13 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
     assert.ok(!JSON.stringify(detail.payload).includes("Private feedback"));
     assert.equal(Number((await db.query("select count(*) from event_feedback where event_id=$1",[eventId])).rows[0].count),4);
 
-    const original=(await db.query("select title,description,category,activity_tags,rationale,amenity_id from events where id=$1",[eventId])).rows[0];
-    const runId=randomUUID();
-    await db.query("insert into agent_runs(id,building_id,idempotency_key,status,eligible_count,summary) values($1,$2,$3,'running',6,'{}'::jsonb)",[runId,buildingId,"acceptance-follow-up:"+tag]);
-    const starts=localStart(14,10);
-    const followupPayload={buildingId,agentRunId:runId,source:"agent",title:original.title,description:original.description,category:original.category,activityTags:original.activity_tags,rationale:original.rationale,expectedAttendance:4,startsAt:starts.toISOString(),endsAt:new Date(starts.getTime()+3600000).toISOString(),timezone:"America/New_York",capacity:6,minParticipants:4,costCents:0,amenityId:original.amenity_id,facilityId:null};
-    await db.query("select set_config('app.building_id',$1,false)",[buildingId]);
-    const followupId=String((await db.query("select public.prepare_agent_event($1::jsonb) as id",[JSON.stringify(followupPayload)])).rows[0].id);
+    process.env.GLOBAL_AGENT_ENABLED="true";
+    process.env.WORKER_DATABASE_URL=runtime.WORKER_DATABASE_URL;
+    process.env.AGENT_DATABASE_URL=runtime.AGENT_DATABASE_URL;
+    const {coordinateBuilding}=await import("../../../apps/worker/src/coordinator.js");
+    const repeatPlanAt=new Date(Date.now()+8*86_400_000);
+    const followupId=await coordinateBuilding(buildingId,repeatPlanAt);
+    assert.ok(followupId,"the normal coordinator run should create an opt-in follow-up proposal");
     const followup=(await db.query("select follow_up_event_id,status from events where id=$1",[followupId])).rows[0];
     assert.equal(String(followup.follow_up_event_id),eventId);
     assert.equal(followup.status,"draft");
