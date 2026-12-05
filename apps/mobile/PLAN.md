@@ -1,0 +1,160 @@
+# Borough Buddy — Member 1 Mobile Implementation Plan
+
+## Current Repository State
+
+- Active branch: `feature/mobile-app` (clean working tree, synced with `origin/feature/mobile-app`).
+- Existing files: only `README.md` and `AGENTS.md`.
+- Missing: `apps/mobile/`, `packages/contracts/`, `docs/api-contracts.md`, and root workspace config.
+- Local toolchain ready: Node `v22.20.0`, pnpm `12.26.0`.
+
+## Conflict Resolution Log
+
+Precedence applied: **Spec + User Adjustments** (product & scope) > **Member 1 Assignment** (screen details) > **`AGENTS.md`** (engineering conventions only).
+
+- **Product model (`AGENTS.md` vs Spec):** `AGENTS.md` describes a single-building, invite-code event app with no chat and no libraries. **Resolution:** Follow the Spec — East Village neighborhood matching for renters aged 22–35, groups of 4–6, free public venues (parks, plazas, POPS, community gardens, NYPL libraries), group chat, and follow-up meetup offers. Drop building invite codes.
+- **Cost & activity budget (Member 1 assignment vs Spec + Adjustments):** Assignment mentions "Activity budget" in onboarding and "Expected cost" on Home cards. **Resolution:** Drop both everywhere; display venue type (Park, Plaza, Library, Public Space) and "Free" only where helpful, never dollar amounts.
+- **Auth & backend (`AGENTS.md` vs Member 1 assignment vs Adjustments):** `AGENTS.md` specifies Better Auth + Fastify; assignment specifies Supabase; adjustments require a typed mock layer behind one interface with an env flag. **Resolution:** Put all data and auth behind `BoroughBuddyApi` and `AuthAdapter` interfaces switched by `EXPO_PUBLIC_API_MODE=mock|remote`. Use `expo-secure-store` for session tokens and `AsyncStorage` for mock persistence. Zero hardcoded Supabase or Fastify internals in UI screens so Member 2 can plug in the real backend cleanly.
+- **Shared contracts & workspace (`AGENTS.md` + Assignment vs current repo):** Neither `packages/contracts` nor `docs/api-contracts.md` exists, and Member 1 owns `apps/mobile/` only. **Resolution:** Keep all files strictly inside `apps/mobile/` so it runs standalone (`cd apps/mobile && pnpm install && pnpm start`). Define temporary Zod schemas in `apps/mobile/src/api/contracts.ts` marked `TEMPORARY` for team alignment.
+- **Home Accept/Decline vs Member 4 RSVP ownership:** Assignment puts Accept/Decline actions on Home meetup cards while Member 4 owns event details and RSVP. **Resolution:** Home renders `MeetupCard` with explicit user-initiated `onAccept`/`onDecline` callbacks (never auto-accepted) wired to the shared API interface for demo completeness, while tapping the card opens Member 4's pluggable `/events/[id]` screen.
+- **Age eligibility (`AGENTS.md` 18+ vs Spec 22–35):** **Resolution:** Onboarding collects first name plus an explicit 22–35 pilot eligibility confirmation. Exact age is never shown in UI, cards, or logs.
+- **Recurring gatherings (`AGENTS.md` out of scope vs Spec + Assignment):** **Resolution:** Follow the Spec — support "Groups that clicked" follow-up meetup offers on Home and a `Groups` tab shell for established groups.
+- **Implementation timing ("implement now" in assignment vs "Don't write code yet"):** **Resolution:** Stop after planning for approval before scaffolding or writing application code.
+
+## Architecture & Ownership Map
+
+```mermaid
+flowchart TB
+  subgraph m1 [Member 1 Owned: apps/mobile]
+    Shell["Expo Router Shell + 4 Tabs"]
+    UI["Design System: src/components + src/theme"]
+    Onb["Onboarding Flow: 1 Question/Screen"]
+    Home["Home Tab: Pending, Upcoming, Follow-up, Empty State"]
+    Prof["Profile & Settings Tab"]
+    ApiIface["src/api/client.ts + contracts.ts (TEMPORARY)"]
+  end
+
+  subgraph adapters [Swappable Backend Adapters]
+    Mock["mockClient.ts (6 East Village Demo Users + AsyncStorage)"]
+    Remote["remoteClient.ts (Member 2 Real Backend / Supabase Stub)"]
+  end
+
+  subgraph plugs [Placeholder Plug-in Routes for Teammates]
+    M2["Member 2: Auth & Account Safety Endpoints"]
+    M3["Member 3: Groups / Matching Slot (/groups)"]
+    M4["Member 4: Event Details & RSVP (/events/[id])"]
+    M5["Member 5: Venue Details (/venues/[id])"]
+    M6["Member 6: Messages, Chat, Notifications, Feedback"]
+  end
+
+  Shell --> Onb
+  Shell --> Home
+  Shell --> Prof
+  Shell --> plugs
+  Home --> UI
+  Onb --> UI
+  Prof --> UI
+  plugs --> UI
+  Home --> ApiIface
+  Onb --> ApiIface
+  Prof --> ApiIface
+  ApiIface -->|"EXPO_PUBLIC_API_MODE=mock"| Mock
+  ApiIface -->|"EXPO_PUBLIC_API_MODE=remote"| Remote
+  Remote -.-> M2
+```
+
+## Temporary Shared Contracts (`apps/mobile/src/api/contracts.ts`)
+
+Every schema below will be defined with Zod, exported with inferred TypeScript types, and marked `// TEMPORARY: hoist to packages/contracts once shared workspace exists` so they can be shared directly with Members 2–6:
+
+- **Enums & Primitives:**
+  - `NeighborhoodAreaSchema`: East Village sub-areas only (`alphabet_city`, `tompkins_square`, `st_marks`, `astor_place`, `cooper_square`, `east_village_north`) — never street addresses or coordinates.
+  - `InterestTagSchema`: curated pilot taxonomy (`coffee_walks`, `books_reading`, `running_walking`, `board_games`, `photography`, `live_music`, `art_museums`, `food_cooking`, `parks_gardens`, `trivia_puzzles`, `film_cinema`, `crafts_diy`).
+  - `AvailabilitySlotSchema`: `{ day: 'mon'|'tue'|'wed'|'thu'|'fri'|'sat'|'sun', block: 'morning'|'afternoon'|'evening' }`.
+  - `VenueTypeSchema`: `'park' | 'plaza' | 'pops' | 'community_garden' | 'library' | 'public_space'`.
+  - `IndoorOutdoorPrefSchema`: `'indoor' | 'outdoor' | 'either'`.
+  - `RsvpStatusSchema`: `'pending' | 'accepted' | 'declined'`.
+  - `MeetupStatusSchema`: `'proposed' | 'confirmed' | 'completed' | 'cancelled'`.
+- **Entities (Privacy-safe shapes):**
+  - `AuthSessionSchema`: `{ accessToken: string, userId: string, email: string }`.
+  - `UserProfileSchema` (self-only — never returned for other users): `{ id, firstName, ageEligible22To35: boolean, area: NeighborhoodArea, interests: InterestTag[], availability: AvailabilitySlot[], preferredGroupSize: 4|5|6, maxWalkMinutes: 5|10|15|20, indoorOutdoor: IndoorOutdoorPref, meetupInviteConsent: boolean, notificationsEnabled: boolean, onboardingCompleted: boolean }`.
+  - `UpdateProfileInputSchema`: partial/full Zod schema for onboarding completion and profile editing.
+  - `PublicMemberSummarySchema` (what other group members see — zero PII): `{ id, firstName, sharedInterests: InterestTag[] }` (no home area, no coordinates, no age, no availability, no feedback).
+  - `PublicVenueSummarySchema`: `{ id, name, type: VenueType, neighborhoodLabel: string, approxWalkMinutes: number, isIndoor: boolean, accessibilityNote?: string }` (public venue info only).
+  - `MeetupProposalSchema`: `{ id, groupId, title, activitySummary, icebreakers: string[], venue: PublicVenueSummary, startsAtIso: string, endsAtIso: string, timezone: 'America/New_York', confirmedCount: number, groupSizeTarget: number, userRsvpStatus: RsvpStatus, status: MeetupStatus, isFollowUpOffer: boolean }`.
+  - `GroupSummarySchema`: `{ id, name, members: PublicMemberSummary[], sharedInterests: InterestTag[], meetupsCompletedCount: number, nextMeetupId?: string, hasUnreadMessages: boolean }`.
+  - `HomeFeedResponseSchema`: `{ matchPoolStatus: 'ready' | 'not_enough_nearby', pendingInvitations: MeetupProposal[], upcomingMeetups: MeetupProposal[], followUpSuggestions: MeetupProposal[] }`.
+  - `SafetyActionRequestSchema`: discriminated union for `block_user`, `report_issue`, and `request_account_deletion` (entry points coordinated with Member 2).
+- **API Interface (`BoroughBuddyApi` in `apps/mobile/src/api/client.ts`):**
+  - `getMe()`, `updateProfile(input)`, `getHomeFeed()`, `respondToMeetup(meetupId, decision: 'accepted'|'declined')`, `getGroups()`, `getMeetupById(id)` (stub for Member 4), `getVenueById(id)` (stub for Member 5), `submitSafetyAction(payload)` (stub for Member 2).
+
+## Phased Implementation Checklist
+
+Each phase leaves `apps/mobile/` runnable on Expo Go / simulator and ends at a clean Conventional Commit point.
+
+### Phase 1 — Standalone Expo Scaffold, Theme Tokens & Core UI Kit
+- [ ] Scaffold `apps/mobile/` standalone with Expo (managed), Expo Router, TypeScript (`strict: true`, `noUncheckedIndexedAccess: true`), ESLint/Prettier, Jest + React Native Testing Library, TanStack Query, React Hook Form, Zod, `expo-secure-store`, `AsyncStorage`, and `date-fns-tz`.
+- [ ] Add `apps/mobile/.env.example` and Zod-validated `apps/mobile/src/config/env.ts` (`EXPO_PUBLIC_API_MODE=mock`, `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_DEMO_EMPTY_NEARBY=false`).
+- [ ] Build welcoming, minimal design tokens in `apps/mobile/src/theme/tokens.ts` (warm stone/cream surfaces, deep borough teal/terracotta accents, readable type scale, spacing & radii — no clutter or heavy gradients).
+- [ ] Build reusable UI primitives in `apps/mobile/src/components/`: `Screen`, `Button`, `Card`, `Badge`, `Chip`, `TextField`, `SectionHeader`, `SwitchRow`, `AvatarStack` (initials only), `LoadingState`, `EmptyState`, `ErrorState`, and `FeaturePlaceholder`.
+- **Runnable check:** `cd apps/mobile && pnpm typecheck && pnpm start` renders a component showcase / shell screen cleanly.
+- **Commit:** `feat(mobile): scaffold standalone expo app with theme tokens and ui primitives`
+
+### Phase 2 — Temporary Zod Contracts, Swappable API Layer & Auth State
+- [ ] Create `apps/mobile/src/api/contracts.ts` with all temporary Zod schemas listed above, plus privacy-safe logger utility `apps/mobile/src/utils/logger.ts` (never logs PII/location/availability) and `apps/mobile/src/utils/dates.ts` (formats dates strictly in `America/New_York`).
+- [ ] Create `apps/mobile/src/api/mockData.ts` containing:
+  - Six made-up East Village test accounts (`Maya`, `Devon`, `Priya`, `Lucas`, `Hannah`, `Kenji`) with distinct interests/availability.
+  - Real East Village public venues across required types: parks (`Tompkins Square Park`, `Stuyvesant Square Park`), plazas (`Astor Place Plaza`, `Cooper Triangle`), POPS (`51 Astor Place Plaza`), GreenThumb gardens (`6BC Botanical Garden`, `La Plaza Cultural`), and NYPL library (`Tompkins Square Library`).
+  - Two small groups (4–6 members), pending meetup invitations, an upcoming confirmed meetup, and a follow-up suggestion for a group that clicked.
+- [ ] Implement `apps/mobile/src/api/mockClient.ts` (persists profile, onboarding state, and RSVPs via `AsyncStorage`, supports toggling `"not_enough_nearby"` empty state and simulated error state for QA) and `apps/mobile/src/api/remoteClient.ts` (HTTP adapter stub behind `BoroughBuddyApi`).
+- [ ] Build `apps/mobile/src/auth/AuthContext.tsx` (token stored in `expo-secure-store`, demo persona sign-in / fresh-user sign-up switcher on `apps/mobile/app/(auth)/sign-in.tsx`) and TanStack Query hooks in `apps/mobile/src/api/queries.ts`.
+- **Runnable check:** Sign in as any of the 6 demo residents or a brand-new user; session persists across reloads; contract validation unit tests pass.
+- **Commit:** `feat(mobile): add temporary api contracts, mock backend adapter, and auth context`
+
+### Phase 3 — One-Question-Per-Screen Onboarding Flow
+- [ ] Implement `apps/mobile/app/(onboarding)/` with a shared progress header, draft state context, and React Hook Form + Zod validation across 8 short, single-question screens:
+  1. `identity.tsx`: First name + explicit 22–35 age eligibility check.
+  2. `neighborhood.tsx`: Rough East Village area selector (with clear reassurance that exact address/GPS is never collected or shown).
+  3. `interests.tsx`: Multi-select interest chips (min 2).
+  4. `availability.tsx`: Weekly day × time-block picker (marked private).
+  5. `group-size.tsx`: Preferred group size (4, 5, or 6).
+  6. `walking-distance.tsx`: Max walking time (5, 10, 15, or 20 min).
+  7. `environment.tsx`: Indoor / outdoor / either preference.
+  8. `consent.tsx`: Explicit opt-in consent to receive meetup invitations + privacy commitments (never auto-RSVP, public venues only).
+- [ ] Wire root layout (`apps/mobile/app/_layout.tsx`) to gate authenticated users into onboarding until `onboardingCompleted === true`, persisting selections across reloads.
+- **Runnable check:** New user completes onboarding start-to-finish, reloads app, and lands directly in the main tabs with saved preferences.
+- **Commit:** `feat(mobile): implement one-question-per-screen onboarding with zod validation`
+
+### Phase 4 — 4-Tab Navigation, Home Screen & Teammate Plug-in Routes
+- [ ] Build 4-tab layout in `apps/mobile/app/(tabs)/_layout.tsx`: `Home`, `Groups`, `Messages`, `Profile`.
+- [ ] Build domain cards in `apps/mobile/src/components/`: `MeetupCard` (activity, venue name/type, `America/New_York` date/time, approx walk time, confirmed participant count, explicit Accept/Decline buttons — zero cost fields) and `GroupCard` (group name, first-name initials stack, shared interests).
+- [ ] Build `apps/mobile/app/(tabs)/index.tsx` (Home):
+  - Prioritizes actionable sections: Pending Invitations (explicit Accept/Decline), Upcoming Confirmed Meetups, and Follow-Up Gathering Suggestions.
+  - Handles loading, pull-to-refresh, error retry, and the clear `"Not enough people nearby yet"` empty state (never shows fabricated matches).
+  - Includes a subtle dev-only toggle in mock mode to preview the `"not_enough_nearby"` state during demo/QA.
+- [ ] Build clean plug-in shells & placeholder routes with documented prop/route contracts for teammates (without implementing their business logic):
+  - `apps/mobile/app/(tabs)/groups.tsx` (Groups list shell + Member 3 matching plug-in slot).
+  - `apps/mobile/app/(tabs)/messages.tsx` and `apps/mobile/app/messages/[groupId].tsx` (Member 6 messaging placeholders).
+  - `apps/mobile/app/events/[id].tsx` (Member 4 event details & RSVP placeholder receiving `id`).
+  - `apps/mobile/app/venues/[id].tsx` (Member 5 venue details placeholder receiving `id`).
+  - `apps/mobile/app/feedback/[eventId].tsx` and `apps/mobile/app/notifications.tsx` (Member 6 feedback & notifications placeholders).
+- **Runnable check:** Every tab and detail route navigates cleanly, Accept/Decline updates Home state explicitly, and empty/error states render cleanly.
+- **Commit:** `feat(mobile): build four-tab shell, home screen, and teammate placeholder routes`
+
+### Phase 5 — Profile, Settings, Privacy/Safety Controls, Tests & Integration Docs
+- [ ] Build `apps/mobile/app/(tabs)/profile.tsx` and sub-sections/sheets so users can view and edit:
+  - Rough East Village area, interests, weekly availability, preferred group size, walking distance, indoor/outdoor preference, and meetup/notification preferences (persisted via `updateProfile`).
+  - Privacy & safety entry points: privacy summary ("what others can and cannot see"), Block someone, Report an issue, and Delete account confirmation modal wired to `submitSafetyAction` (ready for Member 2's backend).
+  - Sign out & (in mock mode only) quick demo account switcher + "Reset demo data" + "Preview empty neighborhood state" for hackathon demo rehearsals.
+- [ ] Add automated test suite (`apps/mobile/src/__tests__/`):
+  - Contract & privacy tests (verifying mock payloads never leak home coordinates, ages, others' availability, or feedback).
+  - Component/screen tests (onboarding validation & completion, Home Accept/Decline + `"not enough people nearby yet"` empty state, Profile edits persistence).
+- [ ] Write `apps/mobile/README.md` documenting local & physical-device setup (Expo Go), env flags, temporary contracts to move to `packages/contracts`, teammate plug-in guide (Members 2–6), and explicit assumptions/unfinished work.
+- **Runnable check:** `pnpm lint`, `pnpm typecheck`, `pnpm test` all pass; full end-to-end walkthrough verified on Expo Go.
+- **Commit:** `feat(mobile): add profile settings, safety controls, tests, and team integration docs`
+
+## Privacy & Spec Guardrails Verified Throughout
+
+- No home addresses, GPS coordinates, ages, other users' availability, or feedback comments appear in UI, mock public payloads, or logs.
+- Invitations are never auto-accepted; state changes only on explicit user tap.
+- All dates render in `America/New_York` via `date-fns-tz`, never raw device timezone assumptions.
+- Zero modifications outside `apps/mobile/` so other teammates' directories remain untouched.
