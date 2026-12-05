@@ -11,7 +11,7 @@ function NotificationRoutes() {
 
   useEffect(() => {
     if (!response || response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
-    const eventId = response.notification.request.content.data.eventId;
+    const eventId = response.notification.request.content.data?.eventId;
     if (typeof eventId === "string") {
       router.push({ pathname: "/events/[id]", params: { id: eventId } });
     } else {
@@ -26,7 +26,7 @@ function NotificationRoutes() {
 export default function RootLayout() {
   return (
     <AppProviders>
-      <StatusBar style="dark" backgroundColor={colors.paper} />
+      <StatusBar style="dark" />
       <NotificationRoutes />
       <Stack
         screenOptions={{
