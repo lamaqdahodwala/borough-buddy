@@ -96,7 +96,7 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
   const buildingId = randomUUID();
   const venueId = randomUUID();
   const inviteCode = "ACCEPTANCE-" + buildingId.replaceAll("-", "").slice(0, 16);
-  const inviteHash = createHash("sha256").update(inviteCode).digest("hex");
+  const inviteHash = createHash("sha256").update(inviteCode.toUpperCase()).digest("hex");
   const boundary = { type: "Polygon", coordinates: [[[-74,40.70],[-73.95,40.70],[-73.95,40.74],[-74,40.74],[-74,40.70]]] };
   try {
     await waitFor(mail + "/api/v1/messages?limit=1");
