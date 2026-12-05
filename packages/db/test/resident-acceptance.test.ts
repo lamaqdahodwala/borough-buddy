@@ -135,7 +135,7 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
       residents.push({cookie,id:String(me.payload.data.resident.id)});
     }
 
-    const plan=spawnSync("pnpm",["--filter","@boroughbuddy/worker","run-once","--",buildingId],{cwd:root,env:runtime,encoding:"utf8",timeout:45_000});
+    const plan=spawnSync("pnpm",["--filter","@boroughbuddy/worker","run-once",buildingId],{cwd:root,env:runtime,encoding:"utf8",timeout:45_000});
     assert.equal(plan.status,0,plan.stderr||plan.stdout);
     const pending=await db.query("select event_id,user_id from event_invites where building_id=$1 and status='pending' order by created_at",[buildingId]);
     assert.ok(pending.rows.length>=5,"planner should create a compatible group");
