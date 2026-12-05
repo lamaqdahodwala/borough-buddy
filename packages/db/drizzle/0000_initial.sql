@@ -974,5 +974,6 @@ CREATE POLICY audit_api_insert ON audit_log FOR INSERT TO borough_api
 CREATE POLICY audit_worker_insert ON audit_log FOR INSERT TO borough_worker
   WITH CHECK (actor_type IN ('system', 'agent'));
 
+GRANT CONNECT, CREATE ON DATABASE borough_buddy TO borough_worker;
 CREATE SCHEMA IF NOT EXISTS pgboss AUTHORIZATION borough_worker;
 GRANT USAGE, CREATE ON SCHEMA pgboss TO borough_worker;
