@@ -36,5 +36,6 @@ jobs:
           node-version: 24
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:migrate
+      - run: pnpm --filter @boroughbuddy/api exec tsx --test test/event-privacy.test.ts
       - run: pnpm --filter @boroughbuddy/agent typecheck
       - run: pnpm test
