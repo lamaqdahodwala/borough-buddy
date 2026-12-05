@@ -1,0 +1,14 @@
+node_modules
+.turbo
+.expo
+dist
+build
+coverage
+.env
+.env.*
+!.env.example
+*.log
+apps/mobile/web-build
+apps/mobile/ios
+apps/mobile/android
+packages/db/drizzle/meta

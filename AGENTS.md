@@ -1,144 +1,140 @@
 # AGENTS.md — Borough Buddy
 
-Borough Buddy is an AI event planner for apartment communities. An agent proposes small-group events for a building using building records, consented resident signals, and nearby amenities. Deterministic policy and moderation gate publication. Residents browse, RSVP, attend, and give feedback; the agent learns from outcomes.
+Borough Buddy helps apartment neighbors meet through small, free gatherings. A coordinator uses opt-in resident signals and curated venues to propose events. Residents browse, RSVP, attend, and leave private feedback.
 
-> Source of truth for product, architecture, and conventions. Read before changing code. If code and this doc disagree, flag the conflict — don't silently pick one.
+> This file is the source of truth for the current product scope and engineering rules. Read it before changing code. The attached sprint blueprints and Drive brief provide context; they do not override the current MVP constraints below.
 
-**Current state:** greenfield. The repo contains only `README.md`; no app, API, database, or toolchain. Stack and commands below are proposed and should be scaffolded next.
+**Current state:** this repository now contains a pnpm/Turborepo monorepo, an Expo resident app, Fastify API, PostgreSQL/PostGIS schema and operator CLI, pg-boss worker, and a deterministic event planner. The MVP flows are implemented, but a live pilot still needs real boundary and verified venue data, deployment credentials, and an Expo EAS project ID for device pushes. The planner does not call an LLM or external venue/weather feed. Keep automated planning disabled until reviewed pilot data is loaded.
 
 ## 1. Non-negotiable rules
 
-- **No PII to the LLM.** The agent sees aggregates only — never names, emails, apartment numbers, exact ages, free-text bios, or raw feedback comments.
-- **Deterministic gating.** Events auto-publish only after deterministic policy + moderation pass. Every agent and operator action is audited. The LLM never bypasses policy.
-- **No admin in MVP.** No admin role, approval workflow, or admin UI. Pilot operations (seed buildings, pause agent, cancel events, curate amenities) run through audited operator scripts.
-- **Minors.** 18+ account holders only; kids exist only as household age bands; family events require a guardian; no kids' PII.
-- **No alcohol** at agent-planned events. Events are free, interest-based, open to all eligible residents.
-- **Amenity exposure.** Only curator-verified amenities are agent/resident-visible. Raw POPS/Parks Properties/NYC dataset payloads are never sent to the LLM.
-- Don't invent product decisions; if a requirement is missing, add it and ask. Keep this file current when architecture, data access, or agent behavior changes.
+- **No PII to a planner or LLM.** Planning context is aggregate only; never expose names, emails, apartment numbers, exact ages, free-text bios, or raw feedback comments.
+- **Deterministic gating.** Every auto-published event must pass application policy and database publication checks. An LLM, if added later, cannot bypass those checks. Audit every coordinator and operator action.
+- **No admin in MVP.** No admin role, approval workflow, or admin UI. Pilot setup, pause, cancellation, and venue curation use audited operator scripts.
+- **Adults only.** Account holders attest that they are 18+. Do not collect a date of birth. Children may only appear as household age bands; family events require a guardian; collect no children’s PII.
+- **No alcohol.** Events are free, interest-based, and open to eligible residents.
+- **Amenity exposure.** Only curator-verified amenities are visible to residents or the planner. Raw public-dataset payloads must never enter planning context.
+- Do not add product behavior from a planning document alone. If the current scope is ambiguous, record the open decision and ask before widening it. Keep this file current when architecture, data access, or planner behavior changes.
 
 ## 2. Roles
 
 | Role | MVP capabilities |
 | --- | --- |
-| Resident (18+) | Join via invite, onboard, browse/RSVP, waitlist, feedback, notifications |
-| Operator | Seed buildings/facilities, pause agent, cancel events, curate amenities, audit — scripts only, no UI |
-| Agent | Read scoped aggregate data; create/update/cancel its own events; publish after policy |
+| Resident (18+) | Join by invite, onboard, browse and RSVP, join waitlist, submit feedback, receive notifications |
+| Operator | Create pilot records, curate venues, pause planning, cancel events, inspect audit records through scripts only |
+| Planner | Read scoped aggregates and verified venues; propose events that pass policy |
 
-Agent has read on planning inputs and write only to its own event data. It cannot send notifications, read PII, or run arbitrary SQL/HTTP.
+The planner cannot send notifications, read resident PII or raw comments, access arbitrary HTTP/files/shell, or run arbitrary SQL. Notifications are created and delivered by deterministic API/worker code.
 
 ## 3. MVP scope
 
-**In:** multi-tenant model (pilot 2–3 buildings); email OTP auth + invite-code membership; onboarding/profile/preferences/consent; event feed/detail/RSVP/waitlist/feedback; auto-publish after policy; weekly agent run; push + in-app notifications; curated NYC amenity discovery with caching; audit trail; basic metrics.
+**In:** multi-tenant data model; email OTP and invite-code membership; private profiles, preferences, and consent; upcoming/past event feed and detail; RSVP, FIFO waitlist, and cancellation; private feedback; deterministic weekly planning; policy-gated publication; push and in-app notifications; audited pilot scripts.
 
 **Out:** chat/DMs, social feed, photos; payments/ticketing; calendar sync; resident-created events/hosts; recurring series; admin role/UI; PMS or facility-booking integrations; multiple buildings per resident; non-English; libraries as amenities; background checks.
 
-**Event lifecycle:** `draft` → `published` (after policy+moderation; notifications sent) → `completed` (after end; feedback requested) → `cancelled` (agent/low RSVP/policy/safety). No `pending_approval` state. RSVP deadline defaults 48h before start; cancel below min group size at deadline; cancellations notify RSVP'd residents; waitlist promotion is FIFO and immediate. Material edits re-run policy.
+The sprint PDFs contain chat and recurring-event tasks in some role plans. Those are outside this repository’s current MVP and must not be added as part of coordinator work.
+
+**Event lifecycle:** `draft` → `published` after policy checks → `completed` after end time, with private feedback requested → `cancelled` by operator or when the RSVP minimum is missed at the 48-hour cutoff. There is no approval state. RSVP capacity is serialized; leaving a going RSVP promotes the oldest waitlisted resident and creates an update.
 
 ## 4. Stack
 
-- **Monorepo:** pnpm workspaces + Turborepo; TypeScript strict (no `any` without justification).
-- **Mobile:** Expo (managed), React Native, Expo Router; TanStack Query, React Hook Form + Zod; expo-secure-store (auth tokens only); StyleSheet + theme tokens.
-- **API:** Node 22 LTS, Fastify, Zod, OpenAPI, Pino (REST).
-- **DB:** PostgreSQL 16+, Drizzle ORM, forward-only SQL migrations, RLS.
-- **Auth:** Better Auth (email OTP + secure storage).
-- **Jobs:** pg-boss (Postgres-backed; no Redis).
-- **Agent:** TypeScript DeepAgents SDK (LangChain/LangGraph) + OpenRouter. In-memory FS only; disable shell, code execution, host FS.
-- **External:** NYC Open Data + ArcGIS (manually curated); Google Places for cafe/bookstore hours/place IDs only; NWS primary weather, Open-Meteo fallback; Expo Push.
-- **Ops:** Pino + Sentry + audit tables; GitHub Actions CI; Vitest/Jest+RNTL/Testcontainers; Render + managed Postgres; EAS.
-- **Confirmed defaults:** free pilot (no billing); NYC East Village NTA `MN0303` pilot boundary; English only; Expo push with quiet hours 21:00–08:00, max 3 event pushes/week.
+- **Monorepo:** pnpm workspaces, Turborepo, strict TypeScript.
+- **Mobile:** Expo managed app, React Native, Expo Router, TanStack Query, React Hook Form + Zod, expo-secure-store for auth tokens, StyleSheet theme.
+- **API:** Node 22+, Fastify, Better Auth email OTP, Zod, Fastify/Pino logging.
+- **Database:** PostgreSQL 16+ with PostGIS, Drizzle schema, forward-only SQL migrations, row-level security.
+- **Jobs:** pg-boss backed by PostgreSQL; no Redis.
+- **Planner:** deterministic TypeScript catalog and pure policy checks in `packages/agent`. There is no LLM integration in the current implementation. Any future LLM work must preserve aggregate-only context and deterministic gating.
+- **Push:** Expo Push. Quiet hours are 21:00–08:00; at most three non-cancellation event pushes per resident in a rolling seven-day period.
+- **Pilot defaults:** free; East Village NTA `MN0303`; English; one active building per resident.
 
-## 5. Repo layout
+NYC dataset refresh, Google Places, weather, OpenAPI, Sentry, CI, hosting, and analytics integrations are not implemented. Do not document them as available or depend on them in resident flows.
+
+## 5. Repository layout
 
 ```
 apps/{mobile,api,worker}
-packages/{db,shared,agent,config}
-docs/{adr,runbooks}
+packages/{db,shared,agent}
 ```
 
-- `mobile` Expo resident app; `api` Fastify HTTP; `worker` pg-boss agent runs + lifecycle jobs.
-- `db` Drizzle schema/migrations/RLS/seed; `shared` Zod contracts/types/taxonomy/constants; `agent` planner/tools/prompts/policy/evals; `config` shared ESLint/TS/Prettier.
+- `apps/mobile`: Expo resident app.
+- `apps/api`: HTTP/auth routes and tenant context.
+- `apps/worker`: weekly planning and event lifecycle/notification jobs.
+- `packages/db`: Drizzle schema, SQL migrations, seed, and audited operator CLI.
+- `packages/shared`: Zod contracts, taxonomy, and shared types.
+- `packages/agent`: deterministic activity catalog, scheduling, and policy checks.
 
-## 6. Data model (tables + invariants)
+## 6. Data model and invariants
 
-**Tables:** `pilot_areas`, `buildings`, `building_settings`, `facilities`, `users`, `memberships`, `invite_codes`, `resident_profiles`, `resident_interests`, `availability_windows`, `amenities`, `events`, `event_rsvps`, `event_feedback`, `notifications`, `push_tokens`, `agent_runs`, `agent_actions`, `audit_log`.
+The schema includes `pilot_areas`, `buildings`, `building_settings`, `facilities`, Better Auth tables, `memberships`, `invite_codes`, `resident_profiles`, `resident_interests`, `availability_windows`, `amenities`, `events`, `event_rsvps`, `event_feedback`, `notifications`, `push_tokens`, `agent_runs`, `agent_actions`, and `audit_log`.
 
-**Invariants:**
-- Every tenant table has `building_id`; indexes lead with it. IDs are UUIDv7. Timestamps are `timestamptz` UTC; building IANA timezone lives in `buildings.timezone`.
-- Events are free (`cost_cents = 0`); `ends_at > starts_at`; `capacity > 0`; `min_participants <= capacity`; **exactly one** location reference (facility | amenity | custom).
-- Agent events require `source = 'agent'` and non-null `agent_run_id`. `building_id` is injected server-side; the model cannot choose it.
-- RSVP capacity enforced transactionally (`SELECT … FOR UPDATE` or atomic count) to prevent overbooking; waitlist FIFO by `created_at`.
-- Feedback only after event end, only for `going` attendees. Comments are operator-only and never sent raw to an LLM.
-- One active membership per user (partial unique index on `user_id` where `active`).
-- Only `amenities.verification_status = 'verified'` is visible to agent/residents; raw NYC candidates stay `unverified`.
+- Tenant records carry `building_id`; tenant indexes lead with it. Timestamps are `timestamptz` UTC; buildings store an IANA timezone. Application/operator-generated IDs use UUIDv7.
+- Event cost is zero; `ends_at > starts_at`; capacity is positive and at most 20; minimum attendance is at least 4; exactly one location reference is set.
+- Agent events require `source = 'agent'` and an `agent_run_id`. The worker injects the building scope; planner input cannot choose a building.
+- Capacity is checked transactionally. Waitlist order is `created_at` ascending.
+- Feedback is accepted after an event ends only from a resident with a `going` RSVP. Comments stay private and never enter planner context.
+- A resident can have one active membership, enforced by a partial unique index.
+- Only verified, unexpired, public amenities inside the loaded pilot boundary can be planner-visible. Raw venue candidates remain unverified.
 
-## 7. API + authorization
+## 7. API and authorization
 
-**Endpoints (v1):** Better Auth at `/api/auth/*`. Resident: `GET /me`; `POST /buildings/join`; `GET /buildings/:id`; `PUT /me/profile`; `GET /buildings/:id/events?status=upcoming|past`; `GET /events/:id`; `POST|DELETE /events/:id/rsvp` (idempotent); `POST /events/:id/feedback`; `GET /me/notifications`, `POST /me/notifications/:id/read`; `POST|DELETE /me/push-tokens`. No admin/approval endpoints in MVP — operator actions are audited scripts.
+Better Auth is mounted at `/api/auth/*`. Resident routes: `GET /api/me`; `POST /api/buildings/join`; `GET /api/buildings/:id`; `PUT /api/me/profile`; `GET /api/buildings/:id/events?status=upcoming|past`; `GET /api/events/:id`; `POST|DELETE /api/events/:id/rsvp`; `POST /api/events/:id/feedback`; `GET /api/me/notifications`; `POST /api/me/notifications/:id/read`; and `POST|DELETE /api/me/push-tokens`.
 
-**Conventions:** auth required except auth/invite-validation; every request resolves `user → active membership → building_id` (never trust client `building_id`); cross-building access returns 404; RFC 7807 `application/problem+json`; `Idempotency-Key` for RSVP and agent runs; cursor pagination; no PII in URLs/logs.
+- Auth is required except for Better Auth endpoints. Resolve each resident request through session → active membership → server-selected `building_id`; never trust a client building ID. Cross-building event access returns 404.
+- Errors use `application/problem+json`. Do not put PII in URLs or logs. Fastify request bodies, queries, cookies, and authorization headers are redacted.
+- Database roles are `borough_api` (RLS-enforced resident routes), `borough_auth` (Better Auth tables only), `borough_worker` (safe worker views and lifecycle writes), `borough_agent` (scoped aggregate function and policy-gated publication), and the restricted migration/operator credential.
+- RLS keeps profiles, interests, and availability self-only; feedback is self-only; event reads are building-member scoped; planner access uses a transaction-scoped building setting. Invite redemption is through a security-definer function and callers cannot create memberships directly.
+- Runtime API, auth, worker, and planner URLs must use their separate roles. Keep `MIGRATIONS_DATABASE_URL` out of runtime deployments.
 
-**DB roles:** `app_api` (RLS enforced), `agent_worker` (SELECT on safe views; write events only; no base access to `users`/`resident_profiles`), `operator` (audited scripts), `migrations` (schema owner, not runtime).
+## 8. Coordinator and policy
 
-**RLS:** profiles/interests/availability self-only; events building-members read published, agent writes only own events in `current_setting('app.building_id')`; rsvps self + aggregates; feedback self-only; amenities verified-only for `app_api`/`agent_worker`.
+**Cadence:** pg-boss runs planning on Sunday at 18:00 America/New_York and supports a manual one-off run. Runs are idempotent per building and ISO week. The current pilot is in New York; revisit cadence before adding other timezones.
 
-## 8. Agent design
+**Planning context:** `get_agent_context` returns opted-in counts, interest/availability/accessibility aggregates suppressed below three residents, verified venue records in the boundary/radius, recent event-category counts, and active-event count. It does not return names, emails, comments, exact ages, or raw source payloads. The coordinator sets and the database checks the building scope in the same transaction.
 
-**Cadence:** weekly per building (Sun 18:00 building-local) + manual trigger; one run/week keyed `building:{id}:week:{isoWeek}`; skip if a run is active.
+**Current planner:** runs only when the global flag and building `agent_enabled` switch are true; requires at least five opted-in adults; selects a shared-interest activity and available day from a fixed catalog; selects a verified, free, open public place that fits unsuppressed aggregate accessibility needs; schedules 5–30 days ahead; and publishes only after pure TypeScript checks and a security-definer database policy function succeed. It records a run summary, action, and audit event. No model call or free-form generated proposal is currently present.
 
-**Context (aggregates only):** building/settings/facilities/rules; resident signals (marginal interest counts, availability heatmap, household/kids bands, accessibility counts — suppress small-cell cross-tabs); 90-day event history (rates, aggregate ratings, cancel reasons — no comments); verified amenities in boundary/radius open at candidate times; NWS forecast (Open-Meteo fallback); NYC Parks events next 14 days for conflict avoidance.
+**Publication policy:** no alcohol, payment, solicitation, political/religious promotion, unsafe content, private home venue, unverified/unavailable venue, venue outside public boundary or radius, invalid local time, less than five days or more than 30 days of lead time, capacity over 20, below-minimum attendance, two or more recent category events in the rolling week, or event beyond the active-event cap. Database checks are authoritative for building scope, event time, category and active-event limits, content, cost, capacity, and venue permission/boundary. TypeScript verifies opening hours and aggregate accessibility before write.
 
-**Loop:** eligibility (≥5 opted-in active residents + availability) → 2–4 candidate slots → 1–3 proposals (with rationale + expected attendance) → policy validation (revise up to 2×) → create+publish in one transaction per event → record run summary/cost/audit. Next run sees aggregate cancellation reasons only.
+Future model work must treat resident/venue/event inputs as untrusted, use schema-validated tools, and have no shell, code execution, filesystem, arbitrary HTTP, PII, notification, raw SQL, or policy-bypass tool. Prompt/tool changes require privacy and policy evaluations before merge.
 
-**Tools:** read — `get_building_context`, `get_resident_signals`, `get_event_history`, `get_local_events`, `search_amenities`, `get_weather_forecast`; write — `create_event`, `update_event`, `cancel_event` (own events only; re-run policy). Absent: notifications, PII, raw SQL, arbitrary HTTP, file access, code exec, policy bypass. Zod-validated I/O; building scope injected server-side; audit every call.
+## 9. Jobs, notifications, and venues
 
-**Event mix (prompt + policy):** small (8–15), low-barrier, at least one casual event/run; family option when ≥3 households with kids; ≤2 per category/week; no scheduling conflicts; prefer building common areas, off-site only public/verified/within radius; include an icebreaker; never reference individuals.
-
-**Policy engine (pure code, runs on create/update) blocks:** outside quiet hours (08:00–22:00; family ends 20:00); lead time <5d or >30d; capacity over facility/below min/over 20; off-site not verified/public/open/in-boundary; unconfirmed permission; private residence; alcohol/payment/solicitation/political/religious; identity-based exclusion or targeting a resident; minors without guardian; duplicate/similar within 14 days; inaccessible venue with known need; moderation flags (harassment/sexual/hate/violence/spam); missing fields/invalid times/timezone mismatch; missing rationale/expected attendance; over max active events; raw NYC attributes in context. Failures return machine-readable reasons to the model.
-
-**Prompt-injection:** treat resident/amenity/feedback/local-event/operator data as untrusted; delimit and instruct the model to ignore embedded instructions; validate output against schema + policy before any write; log redacted I/O only; test with injection and license-leakage fixtures.
-
-**Evals:** 3 synthetic archetypes (young pros, families, mixed); check schema validity, policy pass, no PII/NYC leakage, diversity, interest alignment, duplicates, cost/latency, injection resistance. Prompt/tool changes require eval results in the PR.
-
-**Oversight:** per-building `agent_enabled` kill switch + global flag; operator pause/cancel/audit; notifications triggered only by deterministic jobs, never the agent directly.
-
-## 9. Jobs, notifications, amenities
-
-**Jobs (pg-boss):** `agent.plan` (weekly+manual), `event.reminder` (24h), `event.rsvp_deadline` (cancel below min, close RSVPs), `event.complete`, `feedback.request` (day after), `waitlist.promote`, `local_events.refresh` (daily), `amenities.refresh`/`amenities.expire` (weekly), `push.receipts`. Rules: idempotency keys, ≤3 retries w/ exponential backoff, dead-letter + alert, no PII in payloads.
-
-**Notifications:** Expo Push per device; types = published/reminder/waitlist/cancellation/feedback; quiet hours 21:00–08:00 (urgent cancellation exempt); ≤3 event pushes/week (digest counts as one); deep links `boroughbuddy://events/:id`; mirror in-app list; never block core flows on push; prune invalid tokens.
-
-**Amenities:** ingest NYC datasets as `unverified` (never agent-visible); operator verifies access/hours/accessibility/rules/capacity/permission/license; refresh never auto-verifies or overwrites verified. Cache TTLs: static NYC 30d, local events 1d, NWS 1h, Google place IDs/hours 30d; serve last cache on source failure (browsing/RSVP never depend on external APIs). Weather: flag outdoor events when precipitation >40% or temp extreme; auto-reschedule is Phase 2.
+- pg-boss queues: `agent.plan` (weekly planning) and `event.lifecycle` (five-minute sweep). The sweep completes ended events, cancels below-minimum events at the 48-hour RSVP cutoff, creates 24-hour reminders, and requests feedback after completion. Database keys make generated notices idempotent.
+- Notification types are published, reminder, waitlist, cancellation, and feedback. In-app updates work independently of push delivery. Cancellation pushes bypass quiet hours; push failures do not block RSVP or browsing. Invalid device tokens are pruned.
+- Device push requires resident permission, a physical iOS/Android device, and an EAS project ID. Set `EXPO_PUBLIC_EAS_PROJECT_ID`; EAS credentials and production push setup remain deployment work.
+- Venue candidates are inserted as unverified by an operator, then manually checked for access, hours, cost, rules, and accessibility before verification. Verification expires after 30 days. No venue feed or automatic refresh is currently implemented.
+- A pilot boundary is required before the planner can receive any venues. The seed creates only the East Village area row; it does not invent boundary geometry, buildings, residents, venues, or events.
 
 ## 10. Engineering conventions
 
-- Zod schemas at every boundary (API, agent tools, env, forms); infer types. Shared contracts in `packages/shared`.
-- Dates: ISO 8601 UTC in DB/API; convert using building timezone at edges (`date-fns-tz`), never device timezone. IDs opaque (UUIDv7).
-- Migrations forward-only; review generated SQL; never edit applied migrations; RLS changes need authz tests.
-- Errors: typed codes, user-safe messages, no PII/secrets. Logs: structured, `request_id` + `building_id`, hashed user IDs, no PII.
-- Tests: unit+integration (API/agent/db), component (mobile), authz matrix + RLS, agent eval for prompt/tool changes.
-- Prompts versioned in `packages/agent/prompts`; record `prompt_version` in `agent_runs`; changes need evals.
-- Policy engine = pure functions, unit-tested, no LLM calls, prompt-proof.
-- Feature flags for risky behavior, default off. Git: Conventional Commits; small PRs noting risk/privacy/agent impact/test plan.
+- Validate API, agent, environment, and form boundaries with Zod; infer types in `packages/shared` where shared.
+- Use ISO timestamps and building timezone conversion at scheduling edges; do not use the device timezone for event scheduling.
+- Migrations are forward-only. Do not edit a migration after it has been applied; put later schema changes in a new numbered SQL file.
+- Use typed, user-safe errors. Log request IDs and safe codes only, never PII, credentials, OTPs, push tokens, or free-text feedback.
+- Keep pure policy code independent from network/database state. Database authorization remains the final guard for tenant boundaries and publication.
+- Keep feature flags default-off. Conventional Commits; document privacy, safety, and migration impact in the change summary.
+- Add unit, integration, auth/RLS, and mobile component coverage as features evolve. Do not claim checks passed unless they were run.
 
-**Definition of done:** acceptance criteria met; tests added; `pnpm lint`, `pnpm typecheck`, `pnpm test` pass; migration/RLS tests if schema changed; agent eval if prompt/tool/policy changed; docs + AGENTS.md updated; no secrets or PII anywhere.
+**Definition of done:** requested behavior is implemented; `pnpm lint` and `pnpm typecheck` pass; schema/RLS changes are documented; any applicable verification is reported accurately; docs match shipped behavior; no secrets or PII are committed.
 
-## 11. Commands (planned; create during scaffolding)
+## 11. Commands
 
 ```bash
+cp .env.example .env
+docker compose up -d postgres mailpit
 pnpm install
 pnpm dev                     # api + worker + mobile
-pnpm lint && pnpm typecheck && pnpm test
-pnpm db:generate && pnpm db:migrate
-pnpm db:seed                 # demo building/residents/amenities
-pnpm data:refresh-amenities      # NYC candidates as unverified
-pnpm data:refresh-local-events   # NYC Parks events next 14 days
-pnpm --filter @boroughbuddy/mobile start
-pnpm --filter @boroughbuddy/agent eval
+pnpm lint
+pnpm typecheck
+pnpm db:generate
+pnpm db:migrate
+pnpm db:seed                 # pilot-area row only
+pnpm ops -- <command> <arguments...>
+pnpm agent:run -- <building-uuid>
 ```
 
-## 12. Roadmap
+## 12. Delivery status and roadmap
 
-- **Phase 0:** monorepo, CI, env validation, auth, DB schema/RLS, NTA seed, amenity ingestion/curation, API skeleton, mobile shell.
-- **Phase 1 (MVP):** onboarding, event feed/detail/RSVP/waitlist, auto-publish after policy, weekly agent v0, notifications, feedback, audit, pilot metrics.
-- **Phase 2:** admin oversight UI, weather, recurring series, analytics, prompt tuning, trust & safety tooling.
-- **Phase 3:** self-serve onboarding, resident-proposed events, moderated chat, calendar sync, localization, PMS integrations.
+- **Implemented foundation:** monorepo, auth/email OTP, database/RLS/migrations, pilot seed and operator scripts, resident onboarding and preferences, event feed/detail/RSVP/waitlist/feedback, deterministic weekly planner, and in-app/push notification paths.
+- **Pilot setup still required:** real boundary GeoJSON, actual building/facility records, reviewed venue candidates, secrets and mail delivery, EAS project/build credentials, and deployment.
+- **Later work:** curated external data refresh, weather and local-event conflict data, LLM planner integration (only behind the rules above), CI/evaluation suite, observability, metrics, and hosting. Admin UI, chat, recurring series, and resident-created events remain out of MVP.
