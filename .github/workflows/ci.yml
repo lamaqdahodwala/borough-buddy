@@ -44,4 +44,5 @@ jobs:
       - run: pnpm --filter @boroughbuddy/db exec tsx --test test/resident-acceptance.test.ts
       - run: pnpm --filter @boroughbuddy/api exec tsx --test test/event-privacy.test.ts
       - run: pnpm --filter @boroughbuddy/agent typecheck
+      - run: pnpm --filter @boroughbuddy/mobile typecheck
       - run: pnpm test
