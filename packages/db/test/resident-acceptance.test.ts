@@ -107,7 +107,7 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
     await db.query("insert into pilot_areas(id,nta_code,name,boundary_geojson) values($1,$2,'Acceptance Area',$3::jsonb)", [areaId,"TST"+buildingId.slice(0,8),JSON.stringify(boundary)]);
     await db.query("insert into buildings(id,pilot_area_id,name,timezone,latitude,longitude) values($1,$2,'Acceptance Building','America/New_York',40.72,-73.98)", [buildingId,areaId]);
     await db.query("insert into building_settings(building_id,agent_enabled,min_group_size,max_group_size) values($1,true,4,6)", [buildingId]);
-    await db.query("insert into invite_codes(id,building_id,code_hash,max_uses) values($1,$2,$3,7)", [randomUUID(),buildingId,inviteHash]);
+    await db.query("insert into invite_codes(id,building_id,code_hash,max_uses) values($1,$2,$3,9)", [randomUUID(),buildingId,inviteHash]);
     const hours = Object.fromEntries(["sunday","monday","tuesday","wednesday","thursday","friday","saturday"].map((d)=>[d,{open:"08:00",close:"22:00"}]));
     await db.query("insert into amenities(id,building_id,source,source_id,name,address,category,neighborhood,latitude,longitude,public_access,open_hours,capacity,cost_cents,accessibility,restrictions,verification_status,verified_by,verified_at,last_checked_at,expires_at) values($1,$2,'acceptance',$3,'Public Test Cafe','1 Test Street','coffee','Acceptance Area',40.7201,-73.9801,true,$4::jsonb,20,0,'{}','{}','verified','acceptance',now(),now(),now()+interval '30 days')", [venueId,buildingId,venueId,JSON.stringify(hours)]);
     apiProcess = spawn("pnpm", ["--filter","@boroughbuddy/api","start"], { cwd: root, env: runtime, stdio: ["ignore", "pipe", "pipe"], detached: true });
