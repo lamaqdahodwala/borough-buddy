@@ -117,7 +117,7 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
 
     const tag = randomUUID().slice(0,8);
     const residents: Array<{ cookie: string; id: string }> = [];
-    for (let n=0; n<7; n+=1) {
+    for (let n=0; n<9; n+=1) {
       const email = "resident-"+n+"-"+tag+"@boroughbuddy.test";
       const cookie = await signIn(email,"Resident "+n);
       const join = await call(cookie,"/api/buildings/join","POST",{inviteCode});
@@ -125,7 +125,7 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
       const profile = {
         firstName:"Resident "+n, isAdult:true, interests:["coffee","walking"], accessibilityNeeds:[],
         socialStyle:"easygoing", availability:Array.from({length:7},(_,weekday)=>({weekday,startMinute:480,endMinute:1320})),
-        maxGroupSize:6,maxWalkMinutes:30,optedInToPlanning:n<6,consentVersion:"acceptance-2026-12",
+        maxGroupSize:6,maxWalkMinutes:30,optedInToPlanning:n<8,consentVersion:"acceptance-2026-12",
       };
       const saved = await call(cookie,"/api/me/profile","PUT",profile);
       assert.equal(saved.response.status,200,JSON.stringify(saved.payload)+"\n"+apiOutput);
@@ -136,6 +136,7 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
       residents.push({cookie,id:String(me.payload.data.resident.id)});
     }
 
+    await db.query("insert into resident_blocks(building_id,blocker_user_id,blocked_user_id) values($1,$2,$3)",[buildingId,residents[0].id,residents[1].id]);
     const plan=spawnSync("pnpm",["--filter","@boroughbuddy/worker","run-once",buildingId],{cwd:root,env:runtime,encoding:"utf8",timeout:45_000});
     assert.equal(plan.status,0,plan.stderr||plan.stdout);
     const pending=await db.query("select event_id,user_id from event_invites where building_id=$1 and status='pending' order by created_at",[buildingId]);
@@ -148,14 +149,15 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
     const eventId=String(pending.rows[0].event_id);
     const invitees=new Set(pending.rows.filter((r)=>String(r.event_id)===eventId).map((r)=>String(r.user_id)));
     assert.equal(invitees.size,6,"all six opted-in eligible residents should be invited");
-    assert.ok(!invitees.has(residents[6].id),"opted-out residents must not be grouped");
+    assert.ok(!invitees.has(residents[8].id),"opted-out residents must not be grouped");
+    assert.ok(!(invitees.has(residents[0].id)&&invitees.has(residents[1].id)),"blocked residents must not be grouped together");
     const invited=residents.filter((r)=>invitees.has(r.id));
     const draft=await call(invited[0].cookie,"/api/events/"+eventId);
     assert.equal(draft.response.status,200);
     assert.equal(draft.payload.data.status,"draft");
     assert.equal(draft.payload.data.venue.address,"");
     assert.equal(draft.payload.data.venue.name,"Shared after confirmation");
-    assert.equal((await call(residents[6].cookie,"/api/events/"+eventId)).response.status,404);
+    assert.equal((await call(residents[8].cookie,"/api/events/"+eventId)).response.status,404);
 
     assert.equal((await call(invited[4].cookie,"/api/events/"+eventId+"/invitation","POST",{response:"accepted"})).response.status,200);
     assert.equal((await call(invited[4].cookie,"/api/events/"+eventId+"/invitation/withdraw","POST",{})).response.status,200);
@@ -169,7 +171,7 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
 
     const message="Acceptance group message "+tag;
     assert.equal((await call(invited[0].cookie,"/api/events/"+eventId+"/messages","POST",{body:message})).response.status,201);
-    assert.equal((await call(residents[6].cookie,"/api/events/"+eventId+"/messages")).response.status,404);
+    assert.equal((await call(residents[8].cookie,"/api/events/"+eventId+"/messages")).response.status,404);
     assert.equal((await call(invited[0].cookie,"/api/events/"+eventId+"/participants/"+invited[1].id+"/block","POST",{})).response.status,201);
     const blockedView=await call(invited[1].cookie,"/api/events/"+eventId+"/messages");
     assert.ok(!JSON.stringify(blockedView.payload).includes(message),"blocked participants must not see each otheréÝyø§yÙs messages");
