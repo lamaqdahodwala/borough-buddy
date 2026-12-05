@@ -152,6 +152,8 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
     assert.ok(!invitees.has(residents[8].id),"opted-out residents must not be grouped");
     assert.ok(!(invitees.has(residents[0].id)&&invitees.has(residents[1].id)),"blocked residents must not be grouped together");
     const invited=residents.filter((r)=>invitees.has(r.id));
+    const inviteNotices=await call(invited[0].cookie,"/api/me/notifications");
+    assert.ok(inviteNotices.payload.data.some((item:any)=>item.eventId===eventId&&item.type==="invitation"),"invitation should create an in-app update");
     const draft=await call(invited[0].cookie,"/api/events/"+eventId);
     assert.equal(draft.response.status,200);
     assert.equal(draft.payload.data.status,"draft");
@@ -168,13 +170,17 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
     const confirmed=await call(invited[0].cookie,"/api/events/"+eventId);
     assert.equal(confirmed.payload.data.status,"published","four acceptances should confirm the gathering");
     assert.equal(confirmed.payload.data.venue.address,"1 Test Street");
+    const confirmationNotices=await call(invited[0].cookie,"/api/me/notifications");
+    assert.ok(confirmationNotices.payload.data.some((item:any)=>item.eventId===eventId&&item.type==="published"),"confirmation should create an in-app update");
 
     const message="Acceptance group message "+tag;
     assert.equal((await call(invited[0].cookie,"/api/events/"+eventId+"/messages","POST",{body:message})).response.status,201);
+    const messageNotices=await call(invited[1].cookie,"/api/me/notifications");
+    assert.ok(messageNotices.payload.data.some((item:any)=>item.eventId===eventId&&item.type==="message"),"group messages should create private in-app updates");
     assert.equal((await call(residents[8].cookie,"/api/events/"+eventId+"/messages")).response.status,404);
     assert.equal((await call(invited[0].cookie,"/api/events/"+eventId+"/participants/"+invited[1].id+"/block","POST",{})).response.status,201);
     const blockedView=await call(invited[1].cookie,"/api/events/"+eventId+"/messages");
-    assert.ok(!JSON.stringify(blockedView.payload).includes(message),"blocked participants must not see each otheréÝyø§yÙs messages");
+    assert.ok(!JSON.stringify(blockedView.payload).includes(message),"blocked participants must not see messages hidden by a block");
 
     await db.query("update events set status='completed',starts_at=now()-interval '2 hours',ends_at=now()-interval '1 hour',updated_at=now() where id=$1",[eventId]);
     for(const resident of invited.slice(0,4)) {
