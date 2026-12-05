@@ -1,0 +1,24 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "baseUrl": ".",
+    "paths": {
+      "@boroughbuddy/shared": ["packages/shared/src/index.ts"],
+      "@boroughbuddy/db": ["packages/db/src/index.ts"],
+      "@boroughbuddy/db/schema": ["packages/db/src/schema/index.ts"],
+      "@boroughbuddy/agent": ["packages/agent/src/index.ts"]
+    }
+  }
+}
