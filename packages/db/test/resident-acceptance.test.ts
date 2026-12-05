@@ -157,6 +157,7 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
     assert.equal(draft.payload.data.venue.name,"Shared after confirmation");
     assert.equal((await call(residents[6].cookie,"/api/events/"+eventId)).response.status,404);
 
+    assert.equal((await call(invited[4].cookie,"/api/events/"+eventId+"/invitation","POST",{response:"accepted"})).response.status,200);
     assert.equal((await call(invited[4].cookie,"/api/events/"+eventId+"/invitation/withdraw","POST",{})).response.status,200);
     assert.equal((await call(invited[5].cookie,"/api/events/"+eventId+"/invitation","POST",{response:"declined"})).response.status,200);
     for (const resident of invited.slice(0,4)) {
