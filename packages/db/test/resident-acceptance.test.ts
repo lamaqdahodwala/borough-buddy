@@ -109,6 +109,8 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
       await db.query("alter role " + role + " with login password '" + role + "'");
     }
     await db.query("grant connect on database borough_buddy to borough_api, borough_auth, borough_worker, borough_agent");
+    const workerConnect = await db.query("select has_database_privilege('borough_worker', current_database(), 'connect') as allowed");
+    assert.equal(workerConnect.rows[0]?.allowed, true, "worker role must connect to the acceptance database");
     await db.query("insert into pilot_areas(id,nta_code,name,boundary_geojson) values($1,$2,'Acceptance Area',$3::jsonb)", [areaId,"TST"+buildingId.slice(0,8),JSON.stringify(boundary)]);
     await db.query("insert into buildings(id,pilot_area_id,name,timezone,latitude,longitude) values($1,$2,'Acceptance Building','America/New_York',40.72,-73.98)", [buildingId,areaId]);
     await db.query("insert into building_settings(building_id,agent_enabled,min_group_size,max_group_size) values($1,true,4,6)", [buildingId]);
