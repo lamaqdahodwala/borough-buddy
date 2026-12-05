@@ -5,17 +5,17 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-  event_id uuid;
+  v_event_id uuid;
   event_row events%ROWTYPE;
   follow_up_id uuid;
   invitation_count integer;
   active_limit integer;
   active_count integer;
 BEGIN
-  event_id := public.publish_agent_event(p_event);
+  v_event_id := public.publish_agent_event(p_event);
   UPDATE events
   SET status = 'draft', published_at = NULL
-  WHERE id = event_id
+  WHERE id = v_event_id
   RETURNING * INTO event_row;
 
   IF event_row.capacity > 6 OR event_row.capacity < event_row.min_participants THEN
@@ -27,7 +27,7 @@ BEGIN
   SELECT count(*)::integer INTO active_count
   FROM events e
   WHERE e.building_id = event_row.building_id
-    AND e.id <> event_id
+    AND e.id <> v_event_id
     AND (
       e.status = 'published'
       OR (e.status = 'draft' AND EXISTS (
@@ -52,12 +52,12 @@ BEGIN
   ORDER BY previous.ends_at DESC
   LIMIT 1;
 
-  UPDATE events SET follow_up_event_id = follow_up_id WHERE id = event_id;
+  UPDATE events SET follow_up_event_id = follow_up_id WHERE id = v_event_id;
 
   INSERT INTO event_invites (
     id, building_id, event_id, user_id, status, expires_at
   )
-  SELECT gen_random_uuid(), event_row.building_id, event_id, candidates.user_id,
+  SELECT gen_random_uuid(), event_row.building_id, v_event_id, candidates.user_id,
     'pending', event_row.starts_at - interval '48 hours'
   FROM (
     SELECT rp.user_id,
@@ -106,7 +106,7 @@ BEGIN
           ELSE false
         END
       )
-    ORDER BY wants_to_repeat DESC, md5(event_id::text || rp.user_id::text)
+    ORDER BY wants_to_repeat DESC, md5(v_event_id::text || rp.user_id::text)
     LIMIT event_row.capacity
   ) AS candidates;
 
@@ -133,17 +133,17 @@ BEGIN
     ) THEN 'You asked to meet this group again. Review the new plan and accept if this date works for you.'
     ELSE 'A few neighbors with shared interests are planning to meet. Review the details and accept if you can make it.' END,
     'invitation:' || i.event_id::text || ':' || i.user_id::text
-  FROM event_invites i WHERE i.event_id = event_id
+  FROM event_invites i WHERE i.event_id = v_event_id
   ON CONFLICT (dedupe_key) DO NOTHING;
 
   INSERT INTO audit_log (
     id, building_id, actor_type, action, subject_type, subject_id, metadata
   ) VALUES (
     gen_random_uuid(), event_row.building_id, 'agent', 'event.invites_sent',
-    'event', event_id,
+    'event', v_event_id,
     jsonb_build_object('inviteCount', invitation_count, 'followUp', follow_up_id IS NOT NULL)
   );
-  RETURN event_id;
+  RETURN v_event_id;
 END;
 $$;
 
