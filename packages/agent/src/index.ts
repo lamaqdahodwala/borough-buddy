@@ -170,7 +170,7 @@ function slotIsOpen(
   const endParts = localParts(endsAt, timezone);
   const endMinute = Number(endParts.hour) * 60 + Number(endParts.minute);
   const toMinute = (value: string) => {
-    if (!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(value)) return null;
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return null;
     const [hour, minute] = value.split(":").map(Number);
     return (hour ?? 0) * 60 + (minute ?? 0);
   };
@@ -308,7 +308,7 @@ export function planEvent(
     recentCategoryCounts: Array.from(context.recentCategoryCounts.entries()).sort(),
   });
   const inputHash = createHash("sha256").update(aggregate).digest("hex");
-  if (context.eligibleResidentCount < 5) {
+  if (context.eligibleResidentCount < context.minimumGroupSize) {
     return { proposal: null, reasonCodes: ["not_enough_opted_in_residents"], inputHash };
   }
   if (context.groupSizePreference < context.minimumGroupSize) {
