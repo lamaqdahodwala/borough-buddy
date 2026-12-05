@@ -163,7 +163,7 @@ function slotIsOpen(
   timezone: string,
 ): boolean {
   const parts = localParts(startsAt, timezone);
-  const weekday = parts.weekday.toLowerCase();
+  const weekday = parts.weekday?.toLowerCase() ?? "";
   const hours = place.openHours?.[weekday];
   if (!hours) return false;
   const startMinute = Number(parts.hour) * 60 + Number(parts.minute);
@@ -359,7 +359,7 @@ export function planEvent(
 }
 
 export function localDayIndex(date: Date, timezone: string): number {
-  const weekday = localParts(date, timezone).weekday.toLowerCase();
+  const weekday = localParts(date, timezone).weekday?.toLowerCase() ?? "";
   return [
     "sunday",
     "monday",
