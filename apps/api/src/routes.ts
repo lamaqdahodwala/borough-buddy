@@ -139,7 +139,7 @@ function eventRows(client: PoolClient, userId: string, buildingId: string) {
   );
 }
 
-function shapeEvent(row: Record<string, unknown>) {
+export function shapeEvent(row: Record<string, unknown>) {
   return {
     id: row.id,
     title: row.title,
