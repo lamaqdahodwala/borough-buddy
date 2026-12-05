@@ -32,7 +32,8 @@ import {
 import { colors, spacing } from "../src/theme.js";
 
 const profileFormSchema = profileInputSchema.omit({ isAdult: true });
-type ProfileForm = z.infer<typeof profileFormSchema>;
+type ProfileFormInput = z.input<typeof profileFormSchema>;
+type ProfileForm = z.output<typeof profileFormSchema>;
 
 const interestOptions = [
   "coffee",
@@ -75,7 +76,7 @@ export default function OnboardingScreen() {
   const join = useMutation({ mutationFn: api.joinBuilding });
   const save = useMutation({ mutationFn: api.saveProfile });
   const me = useQuery({ queryKey: ["me"], queryFn: api.getMe });
-  const form = useForm<ProfileForm>({
+  const form = useForm<ProfileFormInput, unknown, ProfileForm>({
     resolver: zodResolver(profileFormSchema),
     defaultValues: {
       firstName: "",
