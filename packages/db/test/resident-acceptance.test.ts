@@ -25,6 +25,7 @@ const runtime = {
   API_HOST: "127.0.0.1",
 };
 let apiProcess: ReturnType<typeof spawn> | undefined;
+let apiOutput = "";
 
 async function waitFor(url: string) {
   const until = Date.now() + 30_000;
@@ -109,7 +110,9 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
     const hours = Object.fromEntries(["sunday","monday","tuesday","wednesday","thursday","friday","saturday"].map((d)=>[d,{open:"08:00",close:"22:00"}]));
     await db.query("insert into amenities(id,building_id,source,source_id,name,address,category,neighborhood,latitude,longitude,public_access,open_hours,capacity,cost_cents,accessibility,restrictions,verification_status,verified_by,verified_at,last_checked_at,expires_at) values($1,$2,'acceptance',$3,'Public Test Cafe','1 Test Street','coffee','Acceptance Area',40.7201,-73.9801,true,$4::jsonb,20,0,'{}','{}','verified','acceptance',now(),now(),now()+interval '30 days')", [venueId,buildingId,venueId,JSON.stringify(hours)]);
     apiProcess = spawn("pnpm", ["--filter","@boroughbuddy/api","start"], { cwd: root, env: runtime, stdio: "ignore" });
-    await waitFor(api + "/health");
+    apiProcess.stdout?.on("data", (chunk) => { apiOutput += String(chunk); });
+    apiProcess.stderr?.on("data", (chunk) => { apiOutput += String(chunk); });
+    try { await waitFor(api + "/health"); } catch { throw new Error("API failed to start: " + apiOutput); }
 
     const tag = randomUUID().slice(0,8);
     const residents: Array<{ cookie: string; id: string }> = [];
