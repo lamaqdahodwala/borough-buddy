@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarDays, MapPin, Sparkles } from "lucide-react-native";
+import { Bell, CalendarDays, MapPin, Sparkles } from "lucide-react-native";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { ApiError, api } from "../../src/api.js";
 import { Body, Button, Eyebrow, EventCard, InlineNotice, Screen, Title } from "../../src/components.js";
@@ -63,8 +63,13 @@ export default function GatheringsScreen() {
           <Eyebrow>{me.data.building.neighborhood} · your building</Eyebrow>
           <Title style={styles.greeting}>Hi {firstName}.</Title>
         </View>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>{firstName.charAt(0).toUpperCase()}</Text>
+        <View style={styles.actions}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Open updates" onPress={() => router.push("/(tabs)/notifications")} style={styles.updatesButton}>
+            <Bell color={colors.green} size={19} />
+          </Pressable>
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>{firstName.charAt(0).toUpperCase()}</Text>
+          </View>
         </View>
       </View>
 
@@ -140,6 +145,8 @@ const styles = StyleSheet.create({
   loadingText: { color: colors.muted, fontSize: 13 },
   topline: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: 8 },
   greeting: { fontSize: 36, marginTop: 6 },
+  actions: { flexDirection: "row", alignItems: "center", gap: 9 },
+  updatesButton: { width: 42, height: 42, borderRadius: 15, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, alignItems: "center", justifyContent: "center" },
   avatar: { width: 48, height: 48, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: colors.mint },
   avatarText: { color: colors.greenDark, fontWeight: "800", fontSize: 18 },
   introCard: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: colors.mintSoft, borderRadius: 20, padding: 16, borderWidth: 1, borderColor: "#DCECE3" },
