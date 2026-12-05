@@ -92,10 +92,10 @@ Every schema below will be defined with Zod, exported with inferred TypeScript t
 Each phase leaves `apps/mobile/` runnable on Expo Go / simulator and ends at a clean Conventional Commit point.
 
 ### Phase 1 — Standalone Expo Scaffold, Theme Tokens & Core UI Kit
-- [ ] Scaffold `apps/mobile/` standalone with Expo (managed), Expo Router, TypeScript (`strict: true`, `noUncheckedIndexedAccess: true`), ESLint/Prettier, Jest + React Native Testing Library, TanStack Query, React Hook Form, Zod, `expo-secure-store`, `AsyncStorage`, and `date-fns-tz`.
-- [ ] Add `apps/mobile/.env.example` and Zod-validated `apps/mobile/src/config/env.ts` (`EXPO_PUBLIC_API_MODE=mock`, `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_DEMO_EMPTY_NEARBY=false`).
-- [ ] Build welcoming, minimal design tokens in `apps/mobile/src/theme/tokens.ts` (warm stone/cream surfaces, deep borough teal/terracotta accents, readable type scale, spacing & radii — no clutter or heavy gradients).
-- [ ] Build reusable UI primitives in `apps/mobile/src/components/`: `Screen`, `Button`, `Card`, `Badge`, `Chip`, `TextField`, `SectionHeader`, `SwitchRow`, `AvatarStack` (initials only), `LoadingState`, `EmptyState`, `ErrorState`, and `FeaturePlaceholder`.
+- [x] Scaffold `apps/mobile/` standalone with Expo (managed), Expo Router, TypeScript (`strict: true`, `noUncheckedIndexedAccess: true`), ESLint/Prettier, Jest + React Native Testing Library, TanStack Query, React Hook Form, Zod, `expo-secure-store`, `AsyncStorage`, and `date-fns-tz`.
+- [x] Add `apps/mobile/.env.example` and Zod-validated `apps/mobile/src/config/env.ts` (`EXPO_PUBLIC_API_MODE=mock`, `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_DEMO_EMPTY_NEARBY=false`).
+- [x] Build welcoming, minimal design tokens in `apps/mobile/src/theme/tokens.ts` (warm stone/cream surfaces, deep borough teal/terracotta accents, readable type scale, spacing & radii — no clutter or heavy gradients).
+- [x] Build reusable UI primitives in `apps/mobile/src/components/`: `Screen`, `Button`, `Card`, `Badge`, `Chip`, `TextField`, `SectionHeader`, `SwitchRow`, `AvatarStack` (initials only), `LoadingState`, `EmptyState`, `ErrorState`, and `FeaturePlaceholder`.
 - **Runnable check:** `cd apps/mobile && pnpm typecheck && pnpm start` renders a component showcase / shell screen cleanly.
 - **Commit:** `feat(mobile): scaffold standalone expo app with theme tokens and ui primitives`
 
