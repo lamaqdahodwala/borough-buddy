@@ -363,6 +363,28 @@ async function cancelEvent(): Promise<void> {
   }
 }
 
+async function listResidentReports(): Promise<void> {
+  const buildingId = z.string().uuid().parse(required(0, "building UUID"));
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    const result = await client.query(
+      "select id, event_id, reporter_user_id, target_user_id, category, details, created_at from resident_reports where building_id = $1 order by created_at desc limit 100",
+      [buildingId],
+    );
+    await audit(client, buildingId, "operator.resident_reports_listed", "building", buildingId, {
+      reportCount: result.rows.length,
+    });
+    await client.query("commit");
+    console.info(JSON.stringify(result.rows, null, 2));
+  } catch (error) {
+    await client.query("rollback");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 try {
   switch (command) {
     case "building:create":
@@ -389,9 +411,12 @@ try {
     case "event:cancel":
       await cancelEvent();
       break;
+    case "reports:list":
+      await listResidentReports();
+      break;
     default:
       throw new Error(
-        "Commands: area:boundary | building:create | amenity:candidate | amenity:verify | facility:add | agent:enable | agent:pause | event:cancel",
+        "Commands: area:boundary | building:create | amenity:candidate | amenity:verify | facility:add | agent:enable | agent:pause | event:cancel | reports:list",
       );
   }
 } finally {

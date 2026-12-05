@@ -270,6 +270,11 @@ async function processBuildingLifecycle(
       );
     }
 
+    await client.query(
+      "update event_invites i set status = 'expired' from events e where i.event_id = e.id and i.building_id = $1 and e.building_id = $1 and e.status = 'published' and i.status = 'pending' and i.expires_at <= now()",
+      [buildingId],
+    );
+
     const feedback = await client.query(
       "select building_id, event_id, user_id from public.worker_feedback_targets where building_id = $1",
       [buildingId],
@@ -401,6 +406,9 @@ async function deliverPendingPushes(
 }
 
 export async function requestManualAgentRun(buildingId: string): Promise<void> {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("Manual coordinator runs are available only outside production");
+  }
   const id = zodUuid.safeParse(buildingId);
   if (!id.success) throw new Error("A valid building UUID is required");
   const exists = await workerPool.query(

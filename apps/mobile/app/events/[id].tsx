@@ -26,7 +26,11 @@ export default function EventDetailScreen() {
   const [feltSafe, setFeltSafe] = useState(true);
   const [wouldMeetAgain, setWouldMeetAgain] = useState(true);
   const [comment, setComment] = useState("");
+  const [attended, setAttended] = useState(true);
+  const [messageDraft, setMessageDraft] = useState("");
   const event = useQuery({ queryKey: ["event", eventId], queryFn: () => api.getEvent(eventId), enabled: Boolean(eventId) });
+  const canUseChat = event.data?.myRsvp === "going" && ["published", "completed"].includes(event.data.status);
+  const messages = useQuery({ queryKey: ["event-messages", eventId], queryFn: () => api.getEventMessages(eventId), enabled: canUseChat, refetchInterval: 6000 });
   const refreshEventLists = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["event", eventId] }),
@@ -41,8 +45,20 @@ export default function EventDetailScreen() {
       if (result.status === "declined") router.replace("/(tabs)");
     },
   });
+  const withdrawInvitation = useMutation({
+    mutationFn: () => api.withdrawInvitation(eventId),
+    onSuccess: async () => { await refreshEventLists(); router.replace("/(tabs)"); },
+  });
   const cancel = useMutation({ mutationFn: () => api.cancelRsvp(eventId), onSuccess: refreshEventLists });
   const feedback = useMutation({ mutationFn: (input: FeedbackInput) => api.submitFeedback(eventId, input), onSuccess: refreshEventLists });
+  const sendMessage = useMutation({
+    mutationFn: (body: string) => api.sendEventMessage(eventId, body),
+    onSuccess: async () => { setMessageDraft(""); await queryClient.invalidateQueries({ queryKey: ["event-messages", eventId] }); },
+  });
+  const safetyAction = useMutation({
+    mutationFn: async ({ userId, action }: { userId: string; action: "report" | "block" }) =>
+      action === "report" ? api.reportParticipant(eventId, userId, "other") : api.blockParticipant(eventId, userId),
+  });
 
   if (event.isPending) return <Screen scroll={false}><View style={styles.loading}><ActivityIndicator color={colors.green} size="large" /></View></Screen>;
   if (event.isError) {
@@ -63,7 +79,9 @@ export default function EventDetailScreen() {
     [{ text: "Keep my spot", style: "cancel" }, { text: "Leave gathering", style: "destructive", onPress: () => cancel.mutate() }],
   );
 
-  const sendFeedback = () => feedback.mutate({ enjoyment, feltSafe, wouldMeetAgain, ...(comment.trim() ? { comment: comment.trim() } : {}) });
+  const sendFeedback = () => feedback.mutate(attended
+    ? { attended: true, enjoyment, feltSafe, wouldMeetAgain, ...(comment.trim() ? { comment: comment.trim() } : {}) }
+    : { attended: false });
   const openVenue = () => {
     const url = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(item.venue.address);
     void Linking.openURL(url).catch(() => undefined);
@@ -90,10 +108,37 @@ export default function EventDetailScreen() {
       {item.status === "published" && isGoing && <InlineNotice>You’re in! We’ll let you know if anything changes.</InlineNotice>}
       {item.status === "published" && isWaitlisted && <InlineNotice>You’re on the waitlist. We’ll notify you if a spot opens.</InlineNotice>}
       {item.status === "draft" && item.myInvitation === "accepted" && <InlineNotice>You’re in. The coordinator is waiting for enough neighbors to accept before confirming the meetup.</InlineNotice>}
-      {canRespondToInvitation && <><InlineNotice>{item.status === "draft" ? "This meetup will be confirmed when at least four neighbors accept." : "This gathering is confirmed. Accept to reserve your place."}</InlineNotice><Button onPress={() => invitation.mutate("accepted")} loading={invitation.isPending}>Accept invitation</Button><Button secondary onPress={() => invitation.mutate("declined")} loading={invitation.isPending}>Not this time</Button></>}
+      {canRespondToInvitation && <><InlineNotice>{item.status === "draft" ? `This meetup will be confirmed when at least ${item.minParticipants} neighbors accept.` : "This gathering is confirmed. Accept to reserve your place."}</InlineNotice><Button onPress={() => invitation.mutate("accepted")} loading={invitation.isPending}>Accept invitation</Button><Button secondary onPress={() => invitation.mutate("declined")} loading={invitation.isPending}>Not this time</Button></>}
+      {item.status === "draft" && item.myInvitation === "accepted" && <Button secondary onPress={() => withdrawInvitation.mutate()} loading={withdrawInvitation.isPending}>Withdraw my acceptance</Button>}
       {canRsvp && <Button onPress={() => rsvp.mutate()} loading={rsvp.isPending}>{spots > 0 ? "Save me a spot" : "Join the waitlist"}</Button>}
       {(isGoing || isWaitlisted) && item.status === "published" && <Button secondary onPress={confirmCancel} loading={cancel.isPending}>Cancel my RSVP</Button>}
       {(rsvp.isError || cancel.isError || invitation.isError) && <InlineNotice error>{(rsvp.error ?? cancel.error ?? invitation.error) instanceof Error ? (rsvp.error ?? cancel.error ?? invitation.error)?.message : "We couldn’t update your RSVP. Try again."}</InlineNotice>}
+
+      {canUseChat && <View style={styles.chatCard}>
+        <Eyebrow>Confirmed group</Eyebrow>
+        <Text style={styles.chatTitle}>Group messages</Text>
+        {messages.isError && <InlineNotice error>We couldn’t load group messages. Try again in a moment.</InlineNotice>}
+        {(messages.data ?? []).map((message) => <View key={message.id} style={[styles.message, message.isMine && styles.myMessage]}>
+          <Text style={styles.messageAuthor}>{message.isMine ? "You" : message.senderName}</Text>
+          <Text style={styles.messageBody}>{message.body}</Text>
+          {!message.isMine && <View style={styles.safetyActions}>
+            <Pressable onPress={() => Alert.alert("Report participant", "Send a private report to the Borough Buddy team?", [
+              { text: "Cancel", style: "cancel" }, { text: "Report", style: "destructive", onPress: () => safetyAction.mutate({ userId: message.senderId, action: "report" }) },
+            ])}><Text style={styles.safetyLink}>Report</Text></Pressable>
+            <Pressable onPress={() => Alert.alert("Block participant", "They won’t be included in future gatherings with you, and their messages will be hidden from you.", [
+              { text: "Cancel", style: "cancel" }, { text: "Block", style: "destructive", onPress: () => safetyAction.mutate({ userId: message.senderId, action: "block" }) },
+            ])}><Text style={styles.safetyLink}>Block</Text></Pressable>
+          </View>}
+        </View>)}
+        {messages.isSuccess && messages.data.length === 0 && <Text style={styles.feedbackBody}>Start the conversation with your meetup group.</Text>}
+        <TextInput maxLength={500} onChangeText={setMessageDraft} placeholder="Write a message to your group" placeholderTextColor="#9AA7A1" style={styles.messageInput} value={messageDraft} />
+        <Button onPress={() => sendMessage.mutate(messageDraft)} loading={sendMessage.isPending} disabled={!messageDraft.trim()}>Send message</Button>
+        {(sendMessage.isError || safetyAction.isError) && <InlineNotice error>That action couldn’t be completed. Try again.</InlineNotice>}
+        {safetyAction.isSuccess && <Text style={styles.privateNote}>Your safety action was sent privately.</Text>}
+        <Pressable onPress={() => Alert.alert("Report this gathering", "Send a private safety report to the Borough Buddy team?", [
+          { text: "Cancel", style: "cancel" }, { text: "Report gathering", style: "destructive", onPress: () => api.reportEvent(eventId, "safety").catch(() => Alert.alert("Couldn’t send report", "Try again later.")) },
+        ])}><Text style={styles.safetyLink}>Report this gathering</Text></Pressable>
+      </View>}
 
       {canFeedback && (
         <View style={styles.feedbackCard}>
@@ -103,6 +148,9 @@ export default function EventDetailScreen() {
             <Text style={styles.feedbackBody}>Your private feedback helps improve future gatherings.</Text>
           ) : (
             <>
+              <Text style={styles.question}>Did you attend?</Text>
+              <View style={styles.toggleRow}><Tag selected={attended} onPress={() => setAttended(true)}>Yes, I attended</Tag><Tag selected={!attended} onPress={() => setAttended(false)}>No</Tag></View>
+              {attended && <>
               <Text style={styles.question}>How much did you enjoy it?</Text>
               <View style={styles.ratingRow}>{[1, 2, 3, 4, 5].map((value) => <Pressable key={value} accessibilityRole="button" accessibilityLabel={`${value} out of 5`} accessibilityState={{ selected: enjoyment === value }} onPress={() => setEnjoyment(value)} style={[styles.rating, enjoyment === value && styles.ratingSelected]}><Text style={[styles.ratingText, enjoyment === value && styles.ratingTextSelected]}>{value}</Text></Pressable>)}</View>
               <Text style={styles.question}>Did you feel safe and welcome?</Text>
@@ -112,8 +160,9 @@ export default function EventDetailScreen() {
               <Text style={styles.question}>Anything else? <Text style={styles.optional}>(optional and private)</Text></Text>
               <TextInput multiline maxLength={1000} onChangeText={setComment} placeholder="Share a note for the Borough Buddy team" placeholderTextColor="#9AA7A1" style={styles.comment} textAlignVertical="top" value={comment} />
               <Text style={styles.privateNote}>Your comment is private and never shown to the event planner.</Text>
+              </>}
               {feedback.isError && <InlineNotice error>Couldn’t save your feedback. Please try again.</InlineNotice>}
-              <Button onPress={sendFeedback} loading={feedback.isPending} icon={<Check color={colors.white} size={17} />}>Send private feedback</Button>
+              <Button onPress={sendFeedback} loading={feedback.isPending} icon={<Check color={colors.white} size={17} />}>{attended ? "Send private feedback" : "Save attendance"}</Button>
             </>
           )}
         </View>
@@ -144,6 +193,15 @@ const styles = StyleSheet.create({
   accessCard: { borderRadius: 17, backgroundColor: "#F2F5EF", padding: 14, gap: 5 },
   accessTitle: { color: colors.ink, fontWeight: "700", fontSize: 12 },
   accessBody: { color: colors.muted, fontSize: 11 },
+  chatCard: { backgroundColor: colors.white, borderRadius: 22, borderWidth: 1, borderColor: colors.line, padding: 17, gap: 11 },
+  chatTitle: { color: colors.ink, fontSize: 20, fontWeight: "800" },
+  message: { alignSelf: "flex-start", maxWidth: "90%", backgroundColor: colors.paper, borderRadius: 15, padding: 12, gap: 4 },
+  myMessage: { alignSelf: "flex-end", backgroundColor: colors.mintSoft },
+  messageAuthor: { color: colors.greenDark, fontSize: 10, fontWeight: "800" },
+  messageBody: { color: colors.ink, fontSize: 13, lineHeight: 19 },
+  safetyActions: { flexDirection: "row", gap: 16, paddingTop: 4 },
+  safetyLink: { color: colors.muted, fontSize: 11, fontWeight: "700", paddingVertical: 5 },
+  messageInput: { minHeight: 44, borderWidth: 1, borderColor: colors.line, borderRadius: 14, backgroundColor: "#FBFCFA", paddingHorizontal: 12, paddingVertical: 10, color: colors.ink, fontSize: 13 },
   feedbackCard: { backgroundColor: colors.white, borderRadius: 22, borderWidth: 1, borderColor: colors.line, padding: 17, gap: 11 },
   feedbackTitle: { color: colors.ink, fontSize: 20, fontWeight: "800" },
   feedbackBody: { color: colors.muted, fontSize: 13, lineHeight: 19 },

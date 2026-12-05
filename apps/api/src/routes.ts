@@ -108,6 +108,12 @@ const pushBody = z.object({
   token: z.string().min(20).max(255),
   platform: z.enum(["ios", "android"]),
 });
+const eventMessageBody = z.object({ body: z.string().trim().min(1).max(500) });
+const eventReportBody = z.object({
+  targetUserId: z.string().uuid().nullable().optional(),
+  category: z.enum(["safety", "harassment", "spam", "inappropriate", "other"]),
+  details: z.string().trim().max(1000).optional(),
+});
 
 async function requireBuildingMatch(
   client: PoolClient,
@@ -128,7 +134,7 @@ async function requireBuildingMatch(
 
 function eventRows(client: PoolClient, userId: string, buildingId: string) {
   return client.query(
-    "select e.id, e.title, e.description, e.category, e.starts_at, e.ends_at, e.timezone, e.status, e.capacity, e.min_participants, case when e.status = 'draft' then public.event_invitation_accept_count(e.id, e.building_id) else coalesce(c.going_count, 0)::int end as going_count, mine.status as my_rsvp, (select i.status from event_invites i where i.event_id = e.id and i.user_id = $1 limit 1) as my_invitation, exists (select 1 from event_feedback ef where ef.event_id = e.id and ef.user_id = $1) as feedback_submitted, coalesce(a.name, f.name, e.custom_place_label, 'Meeting place') as venue_name, coalesce(a.address, b.name) as venue_address, coalesce(a.neighborhood, pa.name) as neighborhood, case when a.id is not null then 'amenity' when f.id is not null then 'facility' else 'amenity' end as venue_kind, coalesce(a.accessibility, f.accessibility, '{}') as accessibility from events e join buildings b on b.id = e.building_id join pilot_areas pa on pa.id = b.pilot_area_id left join amenities a on a.id = e.amenity_id left join facilities f on f.id = e.facility_id left join lateral public.rsvp_counts(e.id, e.building_id) c on true left join event_rsvps mine on mine.event_id = e.id and mine.user_id = $1 where e.building_id = $2",
+    "select e.id, e.title, e.description, e.category, e.starts_at, e.ends_at, e.timezone, e.status, e.capacity, e.min_participants, case when e.status = 'draft' then public.event_invitation_accept_count(e.id, e.building_id) else coalesce(c.going_count, 0)::int end as going_count, mine.status as my_rsvp, (select i.status from event_invites i where i.event_id = e.id and i.user_id = $1 limit 1) as my_invitation, exists (select 1 from event_attendance ea where ea.event_id = e.id and ea.user_id = $1) as feedback_submitted, coalesce(a.name, f.name, e.custom_place_label, 'Meeting place') as venue_name, coalesce(a.address, b.name) as venue_address, coalesce(a.neighborhood, pa.name) as neighborhood, case when a.id is not null then 'amenity' when f.id is not null then 'facility' else 'amenity' end as venue_kind, coalesce(a.accessibility, f.accessibility, '{}') as accessibility from events e join buildings b on b.id = e.building_id join pilot_areas pa on pa.id = b.pilot_area_id left join amenities a on a.id = e.amenity_id left join facilities f on f.id = e.facility_id left join lateral public.rsvp_counts(e.id, e.building_id) c on true left join event_rsvps mine on mine.event_id = e.id and mine.user_id = $1 where e.building_id = $2",
     [userId, buildingId],
   );
 }
@@ -482,6 +488,112 @@ export function registerRoutes(app: FastifyInstance): void {
     }
   });
 
+  app.post("/api/events/:id/invitation/withdraw", async (request, reply) => {
+    const userId = await residentId(request as AuthenticatedRequest, reply);
+    if (!userId) return;
+    const params = eventParams.safeParse(request.params);
+    if (!params.success) return problem(reply, 404, "NOT_FOUND", "This invitation could not be found.");
+    try {
+      await withMember(userId, (client) => client.query(
+        "select public.withdraw_event_invitation($1)", [params.data.id],
+      ));
+      return reply.send({ data: { withdrawn: true } });
+    } catch (error) {
+      if (typeof error === "object" && error !== null && "code" in error && error.code === "P0001") {
+        return problem(reply, 409, "INVITATION_CLOSED", "This invitation can no longer be withdrawn.");
+      }
+      return handleRouteError(reply, error);
+    }
+  });
+
+  app.get("/api/events/:id/messages", async (request, reply) => {
+    const userId = await residentId(request as AuthenticatedRequest, reply);
+    if (!userId) return;
+    const params = eventParams.safeParse(request.params);
+    if (!params.success) return problem(reply, 404, "NOT_FOUND", "This gathering could not be found.");
+    try {
+      const messages = await withMember(userId, async (client, buildingId) => {
+        const access = await client.query("select public.can_access_event_chat($1, $2) as allowed", [params.data.id, buildingId]);
+        if (!access.rows[0]?.allowed) throw new HttpError(404, "NOT_FOUND", "This group chat could not be found.");
+        const result = await client.query("select * from public.get_event_chat_messages($1)", [params.data.id]);
+        return result.rows.reverse().map((row) => ({
+          id: row.message_id,
+          senderId: row.sender_id,
+          senderName: row.sender_name,
+          body: row.body,
+          createdAt: new Date(row.created_at).toISOString(),
+          isMine: row.is_mine,
+        }));
+      });
+      return reply.send({ data: messages });
+    } catch (error) {
+      return handleRouteError(reply, error);
+    }
+  });
+
+  app.post("/api/events/:id/messages", async (request, reply) => {
+    const userId = await residentId(request as AuthenticatedRequest, reply);
+    if (!userId) return;
+    const params = eventParams.safeParse(request.params);
+    const parsed = eventMessageBody.safeParse(request.body);
+    if (!params.success) return problem(reply, 404, "NOT_FOUND", "This gathering could not be found.");
+    if (!parsed.success) return problem(reply, 400, "INVALID_MESSAGE", "Messages must be between 1 and 500 characters.");
+    try {
+      const messageId = await withMember(userId, async (client) => {
+        const result = await client.query("select public.send_event_chat_message($1, $2) as id", [params.data.id, parsed.data.body]);
+        return result.rows[0]?.id;
+      });
+      return reply.code(201).send({ data: { id: messageId } });
+    } catch (error) {
+      if (typeof error === "object" && error !== null && "code" in error && error.code === "P0002") {
+        return problem(reply, 404, "NOT_FOUND", "This group chat could not be found.");
+      }
+      return handleRouteError(reply, error);
+    }
+  });
+
+  app.post("/api/events/:id/report", async (request, reply) => {
+    const userId = await residentId(request as AuthenticatedRequest, reply);
+    if (!userId) return;
+    const params = eventParams.safeParse(request.params);
+    const parsed = eventReportBody.safeParse(request.body);
+    if (!params.success) return problem(reply, 404, "NOT_FOUND", "This gathering could not be found.");
+    if (!parsed.success) return problem(reply, 400, "INVALID_REPORT", "Choose a report reason and try again.");
+    try {
+      const reportId = await withMember(userId, async (client) => {
+        const result = await client.query(
+          "select public.report_event_participant($1, $2, $3, $4) as id",
+          [params.data.id, parsed.data.targetUserId ?? null, parsed.data.category, parsed.data.details ?? null],
+        );
+        return result.rows[0]?.id;
+      });
+      return reply.code(201).send({ data: { submitted: true, id: reportId } });
+    } catch (error) {
+      if (typeof error === "object" && error !== null && "code" in error && error.code === "P0002") {
+        return problem(reply, 404, "NOT_FOUND", "This participant could not be found.");
+      }
+      return handleRouteError(reply, error);
+    }
+  });
+
+  app.post("/api/events/:id/participants/:userId/block", async (request, reply) => {
+    const userId = await residentId(request as AuthenticatedRequest, reply);
+    if (!userId) return;
+    const params = z.object({ id: z.string().uuid(), userId: z.string().uuid() }).safeParse(request.params);
+    if (!params.success) return problem(reply, 404, "NOT_FOUND", "This participant could not be found.");
+    try {
+      await withMember(userId, (client) => client.query(
+        "select public.block_event_participant($1, $2)", [params.data.id, params.data.userId],
+      ));
+      return reply.code(201).send({ data: { blocked: true } });
+    } catch (error) {
+      if (typeof error === "object" && error !== null && "code" in error && error.code === "P0002") {
+        return problem(reply, 404, "NOT_FOUND", "This participant could not be found.");
+      }
+      return handleRouteError(reply, error);
+    }
+  });
+
   app.post("/api/events/:id/feedback", async (request, reply) => {
     const userId = await residentId(request as AuthenticatedRequest, reply);
     if (!userId) return;
@@ -507,18 +619,17 @@ export function registerRoutes(app: FastifyInstance): void {
           throw new HttpError(403, "ATTENDANCE_REQUIRED", "Only attendees can leave feedback.");
         }
         await client.query(
-          "insert into event_feedback (id, building_id, event_id, user_id, enjoyment, felt_safe, would_meet_again, comment) values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (event_id, user_id) do update set enjoyment = excluded.enjoyment, felt_safe = excluded.felt_safe, would_meet_again = excluded.would_meet_again, comment = excluded.comment",
-          [
-            v7(),
-            buildingId,
-            params.data.id,
-            userId,
-            parsed.data.enjoyment,
-            parsed.data.feltSafe,
-            parsed.data.wouldMeetAgain,
-            parsed.data.comment ?? null,
-          ],
+          "insert into event_attendance (id, building_id, event_id, user_id, attended) values ($1, $2, $3, $4, $5) on conflict (event_id, user_id) do update set attended = excluded.attended, updated_at = now()",
+          [v7(), buildingId, params.data.id, userId, parsed.data.attended],
         );
+        if (parsed.data.attended) {
+          await client.query(
+            "insert into event_feedback (id, building_id, event_id, user_id, enjoyment, felt_safe, would_meet_again, comment) values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (event_id, user_id) do update set enjoyment = excluded.enjoyment, felt_safe = excluded.felt_safe, would_meet_again = excluded.would_meet_again, comment = excluded.comment",
+            [v7(), buildingId, params.data.id, userId, parsed.data.enjoyment, parsed.data.feltSafe, parsed.data.wouldMeetAgain, parsed.data.comment ?? null],
+          );
+        } else {
+          await client.query("delete from event_feedback where event_id = $1 and user_id = $2", [params.data.id, userId]);
+        }
         await client.query(
           "insert into audit_log (id, building_id, actor_type, actor_id, action, subject_type, subject_id, request_id, metadata) values ($1, $2, 'resident', $3, 'event.feedback_submitted', 'event', $4, $5, '{}'::jsonb)",
           [v7(), buildingId, userId, params.data.id, request.id],

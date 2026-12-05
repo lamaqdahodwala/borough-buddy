@@ -100,12 +100,25 @@ export const eventSummarySchema = z.object({
 });
 export type EventSummary = z.infer<typeof eventSummarySchema>;
 
-export const feedbackInputSchema = z.object({
-  enjoyment: z.number().int().min(1).max(5),
-  feltSafe: z.boolean(),
-  wouldMeetAgain: z.boolean(),
-  comment: z.string().trim().max(1000).optional(),
-});
+export interface EventChatMessage {
+  id: string;
+  senderId: string;
+  senderName: string;
+  body: string;
+  createdAt: string;
+  isMine: boolean;
+}
+
+export const feedbackInputSchema = z.discriminatedUnion("attended", [
+  z.object({ attended: z.literal(false) }),
+  z.object({
+    attended: z.literal(true),
+    enjoyment: z.number().int().min(1).max(5),
+    feltSafe: z.boolean(),
+    wouldMeetAgain: z.boolean(),
+    comment: z.string().trim().max(1000).optional(),
+  }),
+]);
 export type FeedbackInput = z.infer<typeof feedbackInputSchema>;
 
 export const problemSchema = z.object({
@@ -129,6 +142,7 @@ export const notificationTypeSchema = z.enum([
   "waitlist",
   "cancellation",
   "feedback",
+  "message",
 ]);
 export type NotificationType = z.infer<typeof notificationTypeSchema>;
 

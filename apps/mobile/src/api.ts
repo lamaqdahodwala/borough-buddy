@@ -1,5 +1,6 @@
 import type {
   EventSummary,
+  EventChatMessage,
   FeedbackInput,
   AccessibilityNeed,
   Interest,
@@ -102,6 +103,18 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ response }),
     }),
+  withdrawInvitation: (eventId: string) =>
+    request<{ withdrawn: boolean }>(`/events/${eventId}/invitation/withdraw`, { method: "POST", body: JSON.stringify({}) }),
+  getEventMessages: (eventId: string) =>
+    request<EventChatMessage[]>(`/events/${eventId}/messages`),
+  sendEventMessage: (eventId: string, body: string) =>
+    request<{ id: string }>(`/events/${eventId}/messages`, { method: "POST", body: JSON.stringify({ body }) }),
+  reportParticipant: (eventId: string, targetUserId: string, category: "safety" | "harassment" | "spam" | "inappropriate" | "other") =>
+    request<{ submitted: boolean }>(`/events/${eventId}/report`, { method: "POST", body: JSON.stringify({ targetUserId, category }) }),
+  blockParticipant: (eventId: string, targetUserId: string) =>
+    request<{ blocked: boolean }>(`/events/${eventId}/participants/${targetUserId}/block`, { method: "POST", body: JSON.stringify({}) }),
+  reportEvent: (eventId: string, category: "safety" | "harassment" | "spam" | "inappropriate" | "other") =>
+    request<{ submitted: boolean }>(`/events/${eventId}/report`, { method: "POST", body: JSON.stringify({ category }) }),
   cancelRsvp: (eventId: string) =>
     request<{ cancelled: boolean; waitlistPromoted: boolean }>(
       "/events/" + eventId + "/rsvp",

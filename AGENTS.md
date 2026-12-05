@@ -20,7 +20,7 @@ Borough Buddy helps apartment neighbors meet through small, free gatherings. A c
 
 | Role | MVP capabilities |
 | --- | --- |
-| Resident (18+) | Join by invite, onboard, browse and RSVP, join waitlist, submit feedback, receive invitations and notifications |
+| Resident (18+) | Join by invite, onboard, receive invitations, RSVP, chat with confirmed gathering participants, report or block residents, submit private attendance/feedback, receive updates |
 | Operator | Create pilot records, curate venues, pause planning, cancel events, inspect audit records through scripts only |
 | Planner | Read scoped aggregates and verified venues; propose events that pass policy |
 
@@ -28,9 +28,9 @@ The planner cannot send notifications, read resident PII or raw comments, access
 
 ## 3. MVP scope
 
-**In:** multi-tenant data model; email OTP and invite-code membership; private profiles, preferences, and consent; upcoming/past event feed and detail; private 4–6 person event invitations; accept/decline and quorum-based confirmation; RSVP, FIFO waitlist, and cancellation; private feedback; opt-in follow-up invitations for residents who want to meet again; deterministic weekly planning; policy-gated publication; push and in-app notifications; audited pilot scripts.
+**In:** multi-tenant data model; email OTP and invite-code membership; private profiles, preferences, and consent; upcoming/past event feed and detail; private 4–6 person event invitations; accept/decline, withdrawal, and quorum-based confirmation; RSVP, FIFO waitlist, and cancellation; confirmed-event group messaging; private reporting and blocks that affect future matching; private attendance and feedback; opt-in follow-up invitations for residents who want to meet again; deterministic weekly planning; policy-gated publication; push and in-app notifications; audited pilot scripts.
 
-**Out:** chat/DMs, social feed, photos; payments/ticketing; calendar sync; resident-created events/hosts; automatically enrolled recurring series; admin role/UI; PMS or facility-booking integrations; multiple buildings per resident; non-English; libraries as amenities; background checks. Follow-up invitations are proposals residents must accept; they do not create an automatic recurring commitment.
+**Out:** direct messages outside a confirmed event group, social feed, photos; payments/ticketing; calendar sync; resident-created events/hosts; automatically enrolled recurring series; admin role/UI; PMS or facility-booking integrations; multiple buildings per resident; non-English; libraries as amenities; background checks. Follow-up invitations are proposals residents must accept; they do not create an automatic recurring commitment.
 
 **Event lifecycle:** `draft` → private invitations → `published` after the invite quorum accepts and policy checks pass → `completed` after end time, with private feedback requested → `cancelled` if invite quorum is missed by the 48-hour cutoff or by an operator. There is no approval state. RSVP capacity is serialized; leaving a going RSVP promotes the oldest waitlisted resident and creates an update.
 
@@ -63,7 +63,7 @@ packages/{db,shared,agent}
 
 ## 6. Data model and invariants
 
-The schema includes `pilot_areas`, `buildings`, `building_settings`, `facilities`, Better Auth tables, `memberships`, `invite_codes`, `resident_profiles`, `resident_interests`, `availability_windows`, `amenities`, `events`, `event_rsvps`, `event_feedback`, `notifications`, `push_tokens`, `agent_runs`, `agent_actions`, and `audit_log`.
+The schema includes `pilot_areas`, `buildings`, `building_settings`, `facilities`, Better Auth tables, `memberships`, `invite_codes`, `resident_profiles`, `resident_interests`, `availability_windows`, `amenities`, `events`, `event_invites`, `event_rsvps`, `event_messages`, `event_attendance`, `event_feedback`, `resident_blocks`, `resident_reports`, `notifications`, `push_tokens`, `agent_runs`, `agent_actions`, and `audit_log`.
 
 - Tenant records carry `building_id`; tenant indexes lead with it. Timestamps are `timestamptz` UTC; buildings store an IANA timezone. Application/operator-generated IDs use UUIDv7.
 - Event cost is zero; `ends_at > starts_at`; capacity is positive and at most 20; minimum attendance is at least 4; exactly one location reference is set.
@@ -75,21 +75,21 @@ The schema includes `pilot_areas`, `buildings`, `building_settings`, `facilities
 
 ## 7. API and authorization
 
-Better Auth is mounted at `/api/auth/*`. Resident routes: `GET /api/me`; `POST /api/buildings/join`; `GET /api/buildings/:id`; `PUT /api/me/profile`; `GET /api/buildings/:id/events?status=upcoming|past`; `GET /api/events/:id`; `POST|DELETE /api/events/:id/rsvp`; `POST /api/events/:id/feedback`; `GET /api/me/notifications`; `POST /api/me/notifications/:id/read`; and `POST|DELETE /api/me/push-tokens`.
+Better Auth is mounted at `/api/auth/*`. Resident routes include `GET /api/me`; `POST /api/buildings/join`; `GET /api/buildings/:id`; `PUT /api/me/profile`; event feed/detail; invitation response/withdrawal; RSVP; confirmed-event messages; participant report/block; private attendance/feedback; notifications; and push token registration.
 
 - Auth is required except for Better Auth endpoints. Resolve each resident request through session → active membership → server-selected `building_id`; never trust a client building ID. Cross-building event access returns 404.
 - Errors use `application/problem+json`. Do not put PII in URLs or logs. Fastify request bodies, queries, cookies, and authorization headers are redacted.
 - Database roles are `borough_api` (RLS-enforced resident routes), `borough_auth` (Better Auth tables only), `borough_worker` (safe worker views and lifecycle writes), `borough_agent` (scoped aggregate function and policy-gated publication), and the restricted migration/operator credential.
-- RLS keeps profiles, interests, and availability self-only; feedback is self-only; event reads are building-member scoped; planner access uses a transaction-scoped building setting. Invite redemption is through a security-definer function and callers cannot create memberships directly.
+- RLS keeps profiles, interests, availability, attendance, feedback, and reports self-only; event messages are visible only to going participants, and block/report actions are accepted only for confirmed group participants. Invite redemption is through a security-definer function and callers cannot create memberships directly.
 - Runtime API, auth, worker, and planner URLs must use their separate roles. Keep `MIGRATIONS_DATABASE_URL` out of runtime deployments.
 
 ## 8. Coordinator and policy
 
-**Cadence:** pg-boss runs planning on Sunday at 18:00 America/New_York and supports a manual one-off run. Runs are idempotent per building and ISO week. The current pilot is in New York; revisit cadence before adding other timezones. Agent proposals remain private drafts until at least the event minimum accepts an invitation. The invitation cohort is capped at six; invitation responses are handled transactionally.
+**Cadence:** pg-boss runs planning on Sunday at 18:00 America/New_York and supports a manual one-off run. Runs are idempotent per building and ISO week. The current pilot is in New York; revisit cadence before adding other timezones. Agent proposals remain private drafts until at least the event minimum accepts an invitation. The invitation cohort is capped at six; eligibility, blocks, schedule conflicts, and invitation responses are rechecked transactionally.
 
 **Planning context:** `get_agent_context` returns opted-in counts, interest/availability/accessibility aggregates suppressed below three residents, verified venue records in the boundary/radius, recent event-category counts, and active-event count. It does not return names, emails, comments, exact ages, or raw source payloads. The coordinator sets and the database checks the building scope in the same transaction.
 
-**Current planner:** runs only when the global flag and building `agent_enabled` switch are true; requires at least five opted-in adults; selects a shared-interest activity and available day from a fixed catalog; selects a verified, free, open public place that fits unsuppressed aggregate accessibility needs; schedules 5–30 days ahead; and publishes only after pure TypeScript checks and a security-definer database policy function succeed. It records a run summary, action, and audit event. No model call or free-form generated proposal is currently present.
+**Current planner:** runs only when the global flag and building `agent_enabled` switch are true; requires at least four opted-in adults; selects a shared-interest activity and available day from a fixed catalog; selects a verified, free, open public place that fits unsuppressed aggregate accessibility needs; schedules 5–30 days ahead; and publishes only after pure TypeScript checks and a security-definer database policy function succeed. It records a run summary, action, and audit event. The one-off `pnpm agent:run` command exercises the same coordinator outside production. No model call or free-form generated proposal is currently present.
 
 **Publication policy:** no alcohol, payment, solicitation, political/religious promotion, unsafe content, private home venue, unverified/unavailable venue, venue outside public boundary or radius, invalid local time, less than five days or more than 30 days of lead time, capacity over 20, below-minimum attendance, two or more recent category events in the rolling week, or event beyond the active-event cap. Database checks are authoritative for building scope, event time, category and active-event limits, content, cost, capacity, and venue permission/boundary. TypeScript verifies opening hours and aggregate accessibility before write.
 
@@ -98,7 +98,8 @@ Future model work must treat resident/venue/event inputs as untrusted, use schem
 ## 9. Jobs, notifications, and venues
 
 - pg-boss queues: `agent.plan` (weekly planning) and `event.lifecycle` (five-minute sweep). The sweep completes ended events, cancels below-minimum events at the 48-hour RSVP cutoff, creates 24-hour reminders, and requests feedback after completion. Database keys make generated notices idempotent.
-- Notification types include invitation and repeat-gathering invitation, published, reminder, waitlist, cancellation, and feedback. In-app updates work independently of push delivery. Cancellation pushes bypass quiet hours; push failures do not block RSVP or browsing. Invalid device tokens are pruned.
+- Notification types include invitation and repeat-gathering invitation, published, reminder, waitlist, cancellation, feedback, and new group messages. In-app updates work independently of push delivery. Cancellation pushes bypass quiet hours; push failures do not block RSVP or browsing. Invalid device tokens are pruned.
+- Reports are stored privately and reviewed through the audited `pnpm ops -- reports:list <building-uuid>` command. Blocks hide the other resident's messages and exclude blocked pairs from the invitation cohort.
 - Device push requires resident permission, a physical iOS/Android device, and an EAS project ID. Set `EXPO_PUBLIC_EAS_PROJECT_ID`; EAS credentials and production push setup remain deployment work.
 - Venue candidates are inserted as unverified by an operator, then manually checked for access, hours, cost, rules, and accessibility before verification. Verification expires after 30 days. No venue feed or automatic refresh is currently implemented.
 - A pilot boundary is required before the planner can receive any venues. The seed creates only the East Village area row; it does not invent boundary geometry, buildings, residents, venues, or events.
@@ -135,4 +136,4 @@ pnpm agent:run -- <building-uuid>
 
 - **Implemented foundation:** monorepo, auth/email OTP, database/RLS/migrations, pilot seed and operator scripts, resident onboarding and preferences, event feed/detail/RSVP/waitlist/feedback, deterministic weekly planner, and in-app/push notification paths.
 - **Pilot setup still required:** real boundary GeoJSON, actual building/facility records, reviewed venue candidates, secrets and mail delivery, EAS project/build credentials, and deployment.
-- **Later work:** curated external data refresh, weather and local-event conflict data, LLM planner integration (only behind the rules above), CI/evaluation suite, observability, metrics, and hosting. Admin UI, chat, recurring series, and resident-created events remain out of MVP.
+- **Later work:** curated external data refresh, weather and local-event conflict data, LLM planner integration (only behind the rules above), CI/evaluation suite, observability, metrics, and hosting. Direct messages, an admin UI, automatically enrolled recurring series, and resident-created events remain out of MVP.

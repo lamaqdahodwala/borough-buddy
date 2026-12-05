@@ -2,14 +2,14 @@
 
 Borough Buddy helps apartment neighbors meet through small, free gatherings. Residents join with a building invite, share interests and availability, browse coordinated meetups, RSVP or waitlist, get updates, and leave private feedback.
 
-The Codex Pro blueprint calls for event coordination, invitations, RSVP, notifications, private feedback, follow-up gatherings, and integration work. Borough Buddy implements small private invitation cohorts and requires enough residents to accept before an event is published. Follow-up gatherings are opt-in invitations; there is no automatic recurring enrollment or resident chat.
+The Codex Pro coordinator workflow proposes small private gatherings, requires enough residents to accept before confirmation, and supports participant messaging once a gathering is confirmed. Follow-up gatherings are opt-in invitations; there is no automatic recurring enrollment or direct messaging outside an event group.
 
 ## What is implemented
 
-- Expo Router resident app with email one-time-code sign-in, invite onboarding, private interest/availability/accessibility preferences, upcoming and past gatherings, event detail, transactional RSVP and cancellation, FIFO waitlist promotion, post-event feedback, in-app updates, device push registration, and sign-out.
-- Fastify API with Better Auth, Zod request validation, invite redemption, tenant-scoped requests, profile persistence, event access, feedback, notification read state, and push-token registration.
+- Expo Router resident app with email one-time-code sign-in, invite onboarding, private interest/availability/accessibility preferences, invitation responses, upcoming and past gatherings, event detail, transactional RSVP and cancellation, FIFO waitlist promotion, confirmed-event group messaging, private attendance and feedback, and safety actions.
+- Fastify API with Better Auth, Zod request validation, invite redemption, tenant-scoped event, chat, feedback, report/block, notification and push-token routes.
 - PostgreSQL 16/PostGIS schema with separate runtime roles, RLS, audited operator actions, scoped aggregate planner context, event publication policy, and forward-only SQL migrations.
-- pg-boss worker for weekly coordinator runs, lifecycle transitions, feedback and reminder notices, quiet hours, weekly push limits, and Expo Push delivery.
+- pg-boss worker for weekly coordinator runs, invitation quorum and expiry, lifecycle transitions, message/feedback/reminder notices, quiet hours, weekly push limits, and Expo Push delivery.
 - Deterministic event planner that selects from a small approved activity catalog, only using aggregate signals and verified public venues. It fails closed until real pilot boundary and venue data are loaded and the global and building switches are enabled.
 
 The planner does not currently call an LLM or external place/weather feed. No resident, venue, or event data is fabricated by the seed command.
@@ -76,9 +76,9 @@ The database starts with an East Village pilot-area record (`MN0303`) but no bou
    pnpm ops -- agent:enable <building-uuid>
    ```
 
-   Set `GLOBAL_AGENT_ENABLED=true`, restart the worker, or run one planning attempt with `pnpm agent:run -- <building-uuid>`. Runs are idempotent per building and ISO week. The coordinator skips publication unless at least five adults opted in, enough residents share an interest and time window, a verified venue is open, and policy checks pass.
+   Set `GLOBAL_AGENT_ENABLED=true` and restart the worker for scheduled runs. Outside production, `pnpm agent:run -- <building-uuid>` exercises the same coordinator logic once. Runs are idempotent per building and ISO week. The coordinator skips publication unless at least four adults opted in, enough residents share an interest and time window, a verified venue is open, and policy checks pass.
 
-Other operator commands: `facility:add`, `agent:pause`, and `event:cancel`. Operator actions are written to the audit log. The scripts use `MIGRATIONS_DATABASE_URL`, so keep that credential restricted.
+Other operator commands: `facility:add`, `agent:pause`, `event:cancel`, and `reports:list`. Reports are private; the last command prints them only through the restricted operator credential and audits each review. Operator actions are written to the audit log. The scripts use `MIGRATIONS_DATABASE_URL`, so keep that credential restricted.
 
 ## Useful commands
 
@@ -99,5 +99,6 @@ pnpm agent:run -- <building-uuid>
 - Only curator-verified, free public venues inside the loaded pilot boundary are planner-visible.
 - The planner cannot publish through an unrestricted database connection. Its publication function checks the active building context, running agent run, opt-in/building flags, venue, schedule, group size, content, and active-event limits.
 - RSVP capacity is serialized per event. Leaving a spot promotes the oldest waitlisted resident and creates an in-app update.
-- Feedback is private to its author; the planner receives no comments.
-- The MVP has no resident chat, automatically enrolled recurring series, resident-created events, payments, or admin UI. Follow-up gatherings are proposed privately to residents who opted in to meeting again, and each proposal requires a fresh acceptance. Pilot data and controls are managed by audited scripts.
+- Attendance and feedback are private to their author; the planner receives no comments. Group messages are limited to confirmed participants and expire from access after the gathering.
+- Reports are private to the operator review path. Blocks hide messages and prevent blocked pairs from joining future invitation cohorts.
+- There are no direct messages, automatically enrolled recurring series, resident-created events, payments, or admin UI. Follow-up gatherings are proposed privately to residents who opted in to meeting again, and each proposal requires fresh acceptance. Pilot data and controls are managed by audited scripts.

@@ -52,6 +52,7 @@ export const notificationType = pgEnum("notification_type", [
   "waitlist",
   "cancellation",
   "feedback",
+  "message",
 ]);
 
 export const users = pgTable("users", {
@@ -537,6 +538,66 @@ export const eventFeedback = pgTable(
     ),
     check("event_feedback_rating_range", sql.raw("enjoyment between 1 and 5")),
   ],
+);
+
+export const eventAttendance = pgTable(
+  "event_attendance",
+  {
+    id: id(),
+    buildingId: uuid("building_id").notNull().references(() => buildings.id, { onDelete: "cascade" }),
+    eventId: uuid("event_id").notNull().references(() => events.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    attended: boolean("attended").notNull(),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("event_attendance_event_user_idx").on(table.eventId, table.userId),
+    index("event_attendance_building_event_idx").on(table.buildingId, table.eventId),
+  ],
+);
+
+export const eventMessages = pgTable(
+  "event_messages",
+  {
+    id: id(),
+    buildingId: uuid("building_id").notNull().references(() => buildings.id, { onDelete: "cascade" }),
+    eventId: uuid("event_id").notNull().references(() => events.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [index("event_messages_event_created_idx").on(table.buildingId, table.eventId, table.createdAt)],
+);
+
+export const residentBlocks = pgTable(
+  "resident_blocks",
+  {
+    id: id(),
+    buildingId: uuid("building_id").notNull().references(() => buildings.id, { onDelete: "cascade" }),
+    blockerUserId: uuid("blocker_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    blockedUserId: uuid("blocked_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    uniqueIndex("resident_blocks_pair_idx").on(table.buildingId, table.blockerUserId, table.blockedUserId),
+    index("resident_blocks_target_idx").on(table.buildingId, table.blockedUserId, table.blockerUserId),
+  ],
+);
+
+export const residentReports = pgTable(
+  "resident_reports",
+  {
+    id: id(),
+    buildingId: uuid("building_id").notNull().references(() => buildings.id, { onDelete: "cascade" }),
+    eventId: uuid("event_id").notNull().references(() => events.id, { onDelete: "cascade" }),
+    reporterUserId: uuid("reporter_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    targetUserId: uuid("target_user_id").references(() => users.id, { onDelete: "set null" }),
+    category: text("category").notNull(),
+    details: text("details"),
+    createdAt: createdAt(),
+  },
+  (table) => [index("resident_reports_building_created_idx").on(table.buildingId, table.createdAt)],
 );
 
 export const notifications = pgTable(
