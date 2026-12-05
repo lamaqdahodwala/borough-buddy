@@ -12,6 +12,7 @@ const mail = "http://127.0.0.1:8025";
 const runtime = {
   ...process.env,
   NODE_ENV: "test",
+  GLOBAL_AGENT_ENABLED: "true",
   AUTH_SECRET: "borough-buddy-acceptance-secret-key-2026",
   AUTH_BASE_URL: api,
   CLIENT_ORIGIN: "http://localhost:8081",
