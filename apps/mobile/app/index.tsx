@@ -17,10 +17,114 @@ import {
   SwitchRow,
   TextField,
 } from '@/components';
+import { userMessageFor } from '@/api/errors';
+import { useDevSettings, useHomeFeed, useMe, useUpdateDevSettings } from '@/api/queries';
+import { useAuth } from '@/auth/AuthContext';
 import { env } from '@/config/env';
 import { spacing } from '@/theme/tokens';
+import { formatMeetupRange } from '@/utils/dates';
 
 const sampleInterests = ['Coffee walks', 'Board games', 'Parks & gardens', 'Live music'];
+
+// Temporary Phase 2 panel: verifies session + mock API until Home lands in Phase 4.
+function SessionPanel() {
+  const { mode, signOut } = useAuth();
+  const me = useMe();
+  const feed = useHomeFeed();
+  const devSettings = useDevSettings();
+  const updateDev = useUpdateDevSettings();
+  const [signingOut, setSigningOut] = useState(false);
+
+  const sections = feed.data
+    ? [
+        { label: 'Pending invitations', items: feed.data.pendingInvitations },
+        { label: 'Upcoming', items: feed.data.upcomingMeetups },
+        { label: 'Follow-up suggestions', items: feed.data.followUpSuggestions },
+      ]
+    : [];
+
+  return (
+    <Card testID="session-panel">
+      <View style={styles.cardHeader}>
+        <AppText variant="heading">
+          {me.data ? `Hi, ${me.data.firstName || 'new neighbor'}` : 'Signed in'}
+        </AppText>
+        {me.data ? (
+          <Badge
+            label={me.data.onboardingCompleted ? 'Onboarded' : 'Needs onboarding'}
+            tone={me.data.onboardingCompleted ? 'success' : 'warning'}
+          />
+        ) : null}
+      </View>
+
+      {feed.isLoading ? <LoadingState message="Loading your neighborhood…" /> : null}
+      {feed.isError ? (
+        <ErrorState message={userMessageFor(feed.error)} onRetry={() => feed.refetch()} />
+      ) : null}
+      {feed.data?.matchPoolStatus === 'not_enough_nearby' ? (
+        <EmptyState
+          testID="feed-empty"
+          title="Not enough people nearby yet"
+          message="We’ll let you know as soon as a group forms near you."
+        />
+      ) : null}
+      {feed.data?.matchPoolStatus === 'ready'
+        ? sections.map((section) => (
+            <View key={section.label} style={styles.feedSection}>
+              <AppText variant="label" tone="muted">
+                {section.label} ({section.items.length})
+              </AppText>
+              {section.items.map((m) => (
+                <AppText key={m.id} variant="caption">
+                  {m.title} · {m.venue.name} · {formatMeetupRange(m.startsAtIso, m.endsAtIso)} ·{' '}
+                  {m.confirmedCount}/{m.groupSizeTarget} going
+                </AppText>
+              ))}
+            </View>
+          ))
+        : null}
+
+      {mode === 'mock' && devSettings.data ? (
+        <>
+          <SwitchRow
+            label="Preview empty neighborhood"
+            description="Mock mode only"
+            value={devSettings.data.forceEmptyNearby}
+            onValueChange={(value) => updateDev.mutate({ forceEmptyNearby: value })}
+            disabled={updateDev.isPending}
+            testID="dev-empty-toggle"
+          />
+          <SwitchRow
+            label="Simulate server error"
+            description="Mock mode only"
+            value={devSettings.data.simulateError}
+            onValueChange={(value) => updateDev.mutate({ simulateError: value })}
+            disabled={updateDev.isPending}
+            testID="dev-error-toggle"
+          />
+          <Button
+            label="Reset demo data"
+            variant="secondary"
+            size="sm"
+            onPress={() => updateDev.mutate({ reset: true })}
+            loading={updateDev.isPending}
+          />
+        </>
+      ) : null}
+
+      <Button
+        label="Sign out"
+        variant="ghost"
+        loading={signingOut}
+        onPress={async () => {
+          setSigningOut(true);
+          await signOut();
+        }}
+        testID="sign-out"
+      />
+    </Card>
+  );
+}
 
 // Temporary Phase 1 shell: replaced by the auth/onboarding/tabs gate in later phases.
 export default function ComponentShowcase() {
@@ -42,6 +146,8 @@ export default function ComponentShowcase() {
           Meet a small group of neighbors a short walk away. This screen previews the design system.
         </AppText>
       </View>
+
+      <SessionPanel />
 
       <SectionHeader title="Buttons" subtitle="Primary, secondary, ghost, danger" />
       <View style={styles.wrap}>
@@ -134,6 +240,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.sm,
+  },
+  feedSection: {
+    gap: spacing.xxs,
   },
   cardHeader: {
     flexDirection: 'row',

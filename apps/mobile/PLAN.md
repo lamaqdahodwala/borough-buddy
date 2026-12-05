@@ -100,13 +100,13 @@ Each phase leaves `apps/mobile/` runnable on Expo Go / simulator and ends at a c
 - **Commit:** `feat(mobile): scaffold standalone expo app with theme tokens and ui primitives`
 
 ### Phase 2 — Temporary Zod Contracts, Swappable API Layer & Auth State
-- [ ] Create `apps/mobile/src/api/contracts.ts` with all temporary Zod schemas listed above, plus privacy-safe logger utility `apps/mobile/src/utils/logger.ts` (never logs PII/location/availability) and `apps/mobile/src/utils/dates.ts` (formats dates strictly in `America/New_York`).
-- [ ] Create `apps/mobile/src/api/mockData.ts` containing:
+- [x] Create `apps/mobile/src/api/contracts.ts` with all temporary Zod schemas listed above, plus privacy-safe logger utility `apps/mobile/src/utils/logger.ts` (never logs PII/location/availability) and `apps/mobile/src/utils/dates.ts` (formats dates strictly in `America/New_York`).
+- [x] Create `apps/mobile/src/api/mockData.ts` containing:
   - Six made-up East Village test accounts (`Maya`, `Devon`, `Priya`, `Lucas`, `Hannah`, `Kenji`) with distinct interests/availability.
   - Real East Village public venues across required types: parks (`Tompkins Square Park`, `Stuyvesant Square Park`), plazas (`Astor Place Plaza`, `Cooper Triangle`), POPS (`51 Astor Place Plaza`), GreenThumb gardens (`6BC Botanical Garden`, `La Plaza Cultural`), and NYPL library (`Tompkins Square Library`).
   - Two small groups (4–6 members), pending meetup invitations, an upcoming confirmed meetup, and a follow-up suggestion for a group that clicked.
-- [ ] Implement `apps/mobile/src/api/mockClient.ts` (persists profile, onboarding state, and RSVPs via `AsyncStorage`, supports toggling `"not_enough_nearby"` empty state and simulated error state for QA) and `apps/mobile/src/api/remoteClient.ts` (HTTP adapter stub behind `BoroughBuddyApi`).
-- [ ] Build `apps/mobile/src/auth/AuthContext.tsx` (token stored in `expo-secure-store`, demo persona sign-in / fresh-user sign-up switcher on `apps/mobile/app/(auth)/sign-in.tsx`) and TanStack Query hooks in `apps/mobile/src/api/queries.ts`.
+- [x] Implement `apps/mobile/src/api/mockClient.ts` (persists profile, onboarding state, and RSVPs via `AsyncStorage`, supports toggling `"not_enough_nearby"` empty state and simulated error state for QA) and `apps/mobile/src/api/remoteClient.ts` (HTTP adapter stub behind `BoroughBuddyApi`).
+- [x] Build `apps/mobile/src/auth/AuthContext.tsx` (token stored in `expo-secure-store`, demo persona sign-in / fresh-user sign-up switcher on `apps/mobile/app/(auth)/sign-in.tsx`) and TanStack Query hooks in `apps/mobile/src/api/queries.ts`.
 - **Runnable check:** Sign in as any of the 6 demo residents or a brand-new user; session persists across reloads; contract validation unit tests pass.
 - **Commit:** `feat(mobile): add temporary api contracts, mock backend adapter, and auth context`
 
