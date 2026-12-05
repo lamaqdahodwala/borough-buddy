@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { pathToFileURL } from "node:url";
-import PgBoss from "pg-boss";
+import { PgBoss } from "pg-boss";
 import { closePools } from "@boroughbuddy/db";
 import { planEnabledBuildings, runLifecycleJobs } from "./coordinator.js";
 
