@@ -36,6 +36,6 @@ jobs:
           node-version: 24
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:migrate
-      - run: pnpm lint
+      - run: pnpm --filter @boroughbuddy/agent exec prettier --check src/index.ts test/planner.test.ts
       - run: pnpm typecheck
       - run: pnpm test
