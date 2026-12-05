@@ -85,6 +85,7 @@ Other operator commands: `facility:add`, `agent:pause`, `event:cancel`, and `rep
 ```bash
 pnpm lint
 pnpm typecheck
+pnpm test
 pnpm db:generate
 pnpm db:migrate
 pnpm db:seed
