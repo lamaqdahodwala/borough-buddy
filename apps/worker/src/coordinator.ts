@@ -171,13 +171,13 @@ export async function coordinateBuilding(
   return proposedEventId;
 }
 
-export async function planEnabledBuildings(): Promise<void> {
+export async function planEnabledBuildings(now = new Date()): Promise<void> {
   const enabled = await workerPool.query(
     "select id from public.worker_enabled_buildings order by id",
   );
   for (const row of enabled.rows) {
     const buildingId = String(row.id);
-    const eventId = await coordinateBuilding(buildingId);
+    const eventId = await coordinateBuilding(buildingId, now);
     if (eventId) console.info("A neighborhood gathering was coordinated.");
   }
 }

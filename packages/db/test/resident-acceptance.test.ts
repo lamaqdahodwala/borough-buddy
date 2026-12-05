@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { test } from "node:test";
 import { Pool } from "pg";
@@ -27,6 +27,7 @@ const runtime = {
 };
 let apiProcess: ReturnType<typeof spawn> | undefined;
 let apiOutput = "";
+let worker: { send: (...args: any[]) => Promise<any>; stop: (...args: any[]) => Promise<any> } | undefined;
 
 async function waitFor(url: string) {
   const until = Date.now() + 30_000;
@@ -35,6 +36,19 @@ async function waitFor(url: string) {
     await delay(250);
   }
   throw new Error("Timed out waiting for " + url);
+}
+
+async function waitForPlannerEvent(buildingId: string, followUpEventId?: string): Promise<string> {
+  const until = Date.now() + 30_000;
+  while (Date.now() < until) {
+    const result = await db.query(
+      "select id from events where building_id=$1 and status='draft' and ($2::uuid is null or follow_up_event_id=$2) order by created_at desc limit 1",
+      [buildingId, followUpEventId ?? null],
+    );
+    if (result.rows[0]?.id) return String(result.rows[0].id);
+    await delay(250);
+  }
+  throw new Error("Timed out waiting for a coordinator proposal");
 }
 
 async function otp(email: string): Promise<string> {
@@ -127,16 +141,16 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
     }
 
     await db.query("insert into resident_blocks(building_id,blocker_user_id,blocked_user_id) values($1,$2,$3)",[buildingId,residents[0].id,residents[1].id]);
-    const plan=spawnSync("pnpm",["--filter","@boroughbuddy/worker","run-once",buildingId],{cwd:root,env:runtime,encoding:"utf8",timeout:45_000});
-    assert.equal(plan.status,0,plan.stderr||plan.stdout);
+    process.env.GLOBAL_AGENT_ENABLED="true";
+    process.env.DATABASE_URL=runtime.DATABASE_URL;
+    process.env.WORKER_DATABASE_URL=runtime.WORKER_DATABASE_URL;
+    process.env.AGENT_DATABASE_URL=runtime.AGENT_DATABASE_URL;
+    const {startWorker}=await import("../../../apps/worker/src/server.js");
+    worker=await startWorker();
+    await worker.send("agent.plan",{});
+    const eventId=await waitForPlannerEvent(buildingId);
     const pending=await db.query("select event_id,user_id from event_invites where building_id=$1 and status='pending' order by created_at",[buildingId]);
-    await db.query("set role borough_agent");
-    await db.query("select set_config('app.building_id',$1,false)",[buildingId]);
-    const diagnostic=await db.query("select status,summary from agent_runs where building_id=$1 order by created_at desc limit 1",[buildingId]);
-    await db.query("reset role");
-    const seedState=await db.query("select (select count(*) from resident_profiles where building_id=$1 and opted_in_to_planning) as profiles,(select count(*) from resident_interests where building_id=$1) as interests,(select count(*) from amenities where building_id=$1 and verification_status='verified') as venues,(select count(*) from public.worker_enabled_buildings where id=$1) as enabled",[buildingId]);
-    assert.ok(pending.rows.length>=5,"planner should create a compatible group; run="+JSON.stringify(diagnostic.rows[0])+"; seed="+JSON.stringify(seedState.rows[0])+"; worker="+JSON.stringify({stdout:plan.stdout,stderr:plan.stderr,status:plan.status}));
-    const eventId=String(pending.rows[0].event_id);
+    assert.ok(pending.rows.length>=5,"scheduled coordinator queue should create a compatible group");
     const invitees=new Set(pending.rows.filter((r)=>String(r.event_id)===eventId).map((r)=>String(r.user_id)));
     assert.equal(invitees.size,6,"all six opted-in eligible residents should be invited");
     assert.ok(!invitees.has(residents[8].id),"opted-out residents must not be grouped");
@@ -172,7 +186,11 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
     const blockedView=await call(invited[1].cookie,"/api/events/"+eventId+"/messages");
     assert.ok(!JSON.stringify(blockedView.payload).includes(message),"blocked participants must not see messages hidden by a block");
 
-    await db.query("update events set status='completed',starts_at=now()-interval '2 hours',ends_at=now()-interval '1 hour',updated_at=now() where id=$1",[eventId]);
+    // Simulated clock: move only fixture time, then let the real worker complete the event.
+    await db.query("update events set starts_at=now()-interval '2 hours',ends_at=now()-interval '1 hour',updated_at=now() where id=$1",[eventId]);
+    const {runLifecycleJobs}=await import("../../../apps/worker/src/coordinator.js");
+    await runLifecycleJobs();
+    assert.equal((await db.query("select status from events where id=$1",[eventId])).rows[0].status,"completed");
     for(const resident of invited.slice(0,4)) {
       const feedback=await call(resident.cookie,"/api/events/"+eventId+"/feedback","POST",{attended:true,enjoyment:5,feltSafe:true,wouldMeetAgain:true,comment:"Private feedback "+tag});
       assert.equal(feedback.response.status,201);
@@ -184,17 +202,34 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
     process.env.GLOBAL_AGENT_ENABLED="true";
     process.env.WORKER_DATABASE_URL=runtime.WORKER_DATABASE_URL;
     process.env.AGENT_DATABASE_URL=runtime.AGENT_DATABASE_URL;
-    const {coordinateBuilding}=await import("../../../apps/worker/src/coordinator.js");
     const repeatPlanAt=new Date(Date.now()+8*86_400_000);
-    const followupId=await coordinateBuilding(buildingId,repeatPlanAt);
-    assert.ok(followupId,"the normal coordinator run should create an opt-in follow-up proposal");
+    await worker.send("agent.plan",{asOf:repeatPlanAt.toISOString()});
+    const followupId=await waitForPlannerEvent(buildingId,eventId);
     const followup=(await db.query("select follow_up_event_id,status from events where id=$1",[followupId])).rows[0];
     assert.equal(String(followup.follow_up_event_id),eventId);
     assert.equal(followup.status,"draft");
-    const repeatInvites=await db.query("select status from event_invites where event_id=$1",[followupId]);
+    const repeatInvites=await db.query("select status,user_id from event_invites where event_id=$1",[followupId]);
     assert.ok(repeatInvites.rows.length>=4);
     assert.ok(repeatInvites.rows.every((row)=>row.status==="pending"),"repeat proposals require fresh acceptance");
+    const repeatResidents=residents.filter((resident)=>repeatInvites.rows.some((row)=>String(row.user_id)===resident.id));
+    for(const resident of repeatResidents.slice(0,4)) {
+      assert.equal((await call(resident.cookie,"/api/events/"+followupId+"/invitation","POST",{response:"accepted"})).response.status,200);
+    }
+    assert.equal((await call(repeatResidents[0].cookie,"/api/events/"+followupId)).payload.data.status,"published","follow-up invitations require fresh acceptance");
+    await db.query("update events set starts_at=now()+interval '24 hours',ends_at=now()+interval '25 hours',updated_at=now() where id=$1",[followupId]);
+    assert.equal((await call(repeatResidents[3].cookie,"/api/events/"+followupId+"/rsvp","DELETE")).response.status,200);
+    await runLifecycleJobs();
+    const cancelledRepeat=(await db.query("select status,cancellation_reason from events where id=$1",[followupId])).rows[0];
+    assert.equal(cancelledRepeat.status,"cancelled","the lifecycle cancels an event below quorum within 48 hours");
+    assert.equal(cancelledRepeat.cancellation_reason,"low_rsvp");
+    const cancellationNotice=await call(repeatResidents[0].cookie,"/api/me/notifications");
+    assert.ok(cancellationNotice.payload.data.some((item:any)=>item.eventId===followupId&&item.type==="cancellation"),"cancellation should notify the remaining attendees");
   } finally {
+    if (worker) await worker.stop({graceful:true,timeout:10_000});
+    if (process.env.DATABASE_URL) {
+      const {closePools}=await import("@boroughbuddy/db");
+      await closePools();
+    }
     if (apiProcess?.pid) {
       try { process.kill(-apiProcess.pid, "SIGTERM"); } catch { apiProcess.kill("SIGTERM"); }
       await Promise.race([new Promise<void>((resolve) => apiProcess?.once("close", () => resolve())), delay(5_000)]);
