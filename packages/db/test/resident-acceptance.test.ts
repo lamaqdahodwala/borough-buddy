@@ -127,7 +127,7 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
         maxGroupSize:6,maxWalkMinutes:30,optedInToPlanning:n<6,consentVersion:"acceptance-2026-12",
       };
       const saved = await call(cookie,"/api/me/profile","PUT",profile);
-      assert.equal(saved.response.status,200,JSON.stringify(saved.payload));
+      assert.equal(saved.response.status,200,JSON.stringify(saved.payload)+"\n"+apiOutput);
       const me=await call(cookie,"/api/me");
       assert.equal(me.response.status,200);
       assert.equal(me.payload.data.resident.onboardingComplete,true);
