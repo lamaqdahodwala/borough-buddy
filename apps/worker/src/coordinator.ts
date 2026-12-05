@@ -64,7 +64,7 @@ export async function coordinateBuilding(buildingId: string): Promise<string | n
   const runId = v7();
   const idempotencyKey = "building:" + buildingId + ":week:" + weekKey(now);
   const client = await agentPool.connect();
-  let publishedEventId: string | null = null;
+  let proposedEventId: string | null = null;
   try {
     await client.query("begin");
     await client.query("select set_config('app.building_id', $1, true)", [
@@ -131,12 +131,12 @@ export async function coordinateBuilding(buildingId: string): Promise<string | n
         result.proposal.place.kind === "facility" ? result.proposal.place.id : null,
     };
     const event = await client.query(
-      "select public.publish_agent_event($1::jsonb) as event_id",
+      "select public.prepare_agent_event($1::jsonb) as event_id",
       [JSON.stringify(eventPayload)],
     );
-    publishedEventId = String(event.rows[0].event_id);
+    proposedEventId = String(event.rows[0].event_id);
     await client.query(
-      "insert into agent_actions (id, building_id, agent_run_id, action, input_hash, outcome, reason_codes) values ($1, $2, $3, 'publish_event', $4, 'published', '{}')",
+      "insert into agent_actions (id, building_id, agent_run_id, action, input_hash, outcome, reason_codes) values ($1, $2, $3, 'propose_event', $4, 'proposed', '{}')",
       [v7(), buildingId, runId, result.inputHash],
     );
     await client.query(
@@ -144,7 +144,7 @@ export async function coordinateBuilding(buildingId: string): Promise<string | n
       [
         runId,
         JSON.stringify({
-          eventId: publishedEventId,
+          eventId: proposedEventId,
           category: result.proposal.category,
           eligibleResidentCount: context.eligibleResidentCount,
         }),
@@ -163,50 +163,7 @@ export async function coordinateBuilding(buildingId: string): Promise<string | n
     client.release();
   }
 
-  if (publishedEventId) {
-    await announcePublishedEvent(buildingId, publishedEventId);
-  }
-  return publishedEventId;
-}
-
-async function announcePublishedEvent(
-  buildingId: string,
-  eventId: string,
-): Promise<void> {
-  const client = await workerPool.connect();
-  try {
-    await client.query("begin");
-    await client.query("select set_config('app.building_id', $1, true)", [
-      buildingId,
-    ]);
-    const event = await client.query(
-      "select title from events where id = $1 and building_id = $2",
-      [eventId, buildingId],
-    );
-    if (!event.rows[0]) {
-      await client.query("commit");
-      return;
-    }
-    await client.query(
-      "insert into notifications (id, building_id, user_id, event_id, type, title, body, dedupe_key) select gen_random_uuid(), m.building_id, m.user_id, $2, 'published', $3, 'A new nearby gathering is ready. Open Borough Buddy to see the public meeting place and RSVP.', 'published:' || $2::text || ':' || m.user_id::text from memberships m where m.building_id = $1 and m.active = true on conflict (dedupe_key) do nothing",
-      [buildingId, eventId, event.rows[0].title],
-    );
-    await client.query(
-      "insert into audit_log (id, building_id, actor_type, action, subject_type, subject_id, metadata) values (gen_random_uuid(), $1, 'agent', 'event.published', 'event', $2, jsonb_build_object('recipientCount', (select count(*) from memberships where building_id = $1 and active = true)))",
-      [buildingId, eventId],
-    );
-    await client.query("commit");
-  } catch (error) {
-    await client.query("rollback");
-    console.error(
-      "Publishing notifications failed with code " +
-        (typeof error === "object" && error !== null && "code" in error
-          ? String(error.code)
-          : "notification_error"),
-    );
-  } finally {
-    client.release();
-  }
+  return proposedEventId;
 }
 
 export async function planEnabledBuildings(): Promise<void> {
@@ -287,6 +244,30 @@ async function processBuildingLifecycle(
           [buildingId, eventId],
         );
       }
+    }
+
+    const expiringInvitations = await client.query(
+      "select e.id, e.title from events e where e.building_id = $1 and e.status = 'draft' and e.starts_at > now() and e.starts_at <= now() + interval '48 hours' and exists (select 1 from event_invites i where i.event_id = e.id and i.status in ('pending', 'accepted')) order by e.starts_at for update",
+      [buildingId],
+    );
+    for (const event of expiringInvitations.rows) {
+      const eventId = String(event.id);
+      await client.query(
+        "update events set status = 'cancelled', cancelled_at = now(), cancellation_reason = 'low_rsvp', updated_at = now() where id = $1 and building_id = $2 and status = 'draft'",
+        [eventId, buildingId],
+      );
+      await client.query(
+        "update event_invites set status = 'expired' where event_id = $1 and building_id = $2 and status = 'pending'",
+        [eventId, buildingId],
+      );
+      await client.query(
+        "insert into notifications (id, building_id, user_id, event_id, type, title, body, dedupe_key) select gen_random_uuid(), i.building_id, i.user_id, i.event_id, 'cancellation', 'Meetup not confirmed', 'The group did not receive enough yes responses by the RSVP deadline, so this gathering will not go ahead.', 'invite-cancelled:' || i.event_id::text || ':' || i.user_id::text from event_invites i where i.event_id = $1 and i.building_id = $2 and i.status in ('accepted', 'expired') on conflict (dedupe_key) do nothing",
+        [eventId, buildingId],
+      );
+      await client.query(
+        "insert into audit_log (id, building_id, actor_type, action, subject_type, subject_id, metadata) values (gen_random_uuid(), $1, 'system', 'event.invitation_quorum_missed', 'event', $2, '{}'::jsonb)",
+        [buildingId, eventId],
+      );
     }
 
     const feedback = await client.query(

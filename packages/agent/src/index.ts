@@ -327,6 +327,7 @@ export function planEvent(
     return { proposal: null, reasonCodes: ["no_verified_open_public_venue"], inputHash };
   }
   const capacity = Math.min(
+    6,
     context.maximumGroupSize,
     context.groupSizePreference,
     20,

@@ -8,7 +8,7 @@ import { Body, Button, Eyebrow, InlineNotice, Screen, Title } from "../../src/co
 import { colors } from "../../src/theme.js";
 
 function notificationIcon(type: NotificationItem["type"]) {
-  if (type === "published") return CalendarCheck2;
+  if (type === "published" || type === "invitation" || type === "recurring") return CalendarCheck2;
   if (type === "reminder") return Clock3;
   if (type === "waitlist") return HeartHandshake;
   if (type === "cancellation") return XCircle;

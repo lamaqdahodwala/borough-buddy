@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   boolean,
   check,
   doublePrecision,
@@ -31,6 +32,13 @@ export const rsvpStatus = pgEnum("rsvp_status", [
   "waitlisted",
   "cancelled",
 ]);
+export const eventInviteStatus = pgEnum("event_invite_status", [
+  "pending",
+  "accepted",
+  "declined",
+  "withdrawn",
+  "expired",
+]);
 export const verificationStatus = pgEnum("verification_status", [
   "unverified",
   "verified",
@@ -38,6 +46,8 @@ export const verificationStatus = pgEnum("verification_status", [
 ]);
 export const notificationType = pgEnum("notification_type", [
   "published",
+  "invitation",
+  "recurring",
   "reminder",
   "waitlist",
   "cancellation",
@@ -371,6 +381,10 @@ export const events = pgTable(
     agentRunId: uuid("agent_run_id").references(() => agentRuns.id, {
       onDelete: "set null",
     }),
+    followUpEventId: uuid("follow_up_event_id").references(
+      (): AnyPgColumn => events.id,
+      { onDelete: "set null" },
+    ),
     source: text("source").notNull(),
     title: text("title").notNull(),
     description: text("description").notNull(),
@@ -459,6 +473,39 @@ export const eventRsvps = pgTable(
       table.eventId,
       table.status,
       table.createdAt,
+    ),
+  ],
+);
+
+export const eventInvites = pgTable(
+  "event_invites",
+  {
+    id: id(),
+    buildingId: uuid("building_id")
+      .notNull()
+      .references(() => buildings.id, { onDelete: "cascade" }),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    status: eventInviteStatus("status").notNull().default("pending"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    respondedAt: timestamp("responded_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    uniqueIndex("event_invites_event_user_idx").on(table.eventId, table.userId),
+    index("event_invites_building_user_status_idx").on(
+      table.buildingId,
+      table.userId,
+      table.status,
+    ),
+    index("event_invites_expiry_idx").on(
+      table.buildingId,
+      table.status,
+      table.expiresAt,
     ),
   ],
 );

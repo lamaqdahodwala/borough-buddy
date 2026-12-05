@@ -128,7 +128,7 @@ async function requireBuildingMatch(
 
 function eventRows(client: PoolClient, userId: string, buildingId: string) {
   return client.query(
-    "select e.id, e.title, e.description, e.category, e.starts_at, e.ends_at, e.timezone, e.status, e.capacity, e.min_participants, coalesce(c.going_count, 0)::int as going_count, mine.status as my_rsvp, exists (select 1 from event_feedback ef where ef.event_id = e.id and ef.user_id = $1) as feedback_submitted, coalesce(a.name, f.name, e.custom_place_label, 'Meeting place') as venue_name, coalesce(a.address, b.name) as venue_address, coalesce(a.neighborhood, pa.name) as neighborhood, case when a.id is not null then 'amenity' when f.id is not null then 'facility' else 'amenity' end as venue_kind, coalesce(a.accessibility, f.accessibility, '{}') as accessibility from events e join buildings b on b.id = e.building_id join pilot_areas pa on pa.id = b.pilot_area_id left join amenities a on a.id = e.amenity_id left join facilities f on f.id = e.facility_id left join lateral public.rsvp_counts(e.id, e.building_id) c on true left join event_rsvps mine on mine.event_id = e.id and mine.user_id = $1 where e.building_id = $2",
+    "select e.id, e.title, e.description, e.category, e.starts_at, e.ends_at, e.timezone, e.status, e.capacity, e.min_participants, case when e.status = 'draft' then public.event_invitation_accept_count(e.id, e.building_id) else coalesce(c.going_count, 0)::int end as going_count, mine.status as my_rsvp, (select i.status from event_invites i where i.event_id = e.id and i.user_id = $1 limit 1) as my_invitation, exists (select 1 from event_feedback ef where ef.event_id = e.id and ef.user_id = $1) as feedback_submitted, coalesce(a.name, f.name, e.custom_place_label, 'Meeting place') as venue_name, coalesce(a.address, b.name) as venue_address, coalesce(a.neighborhood, pa.name) as neighborhood, case when a.id is not null then 'amenity' when f.id is not null then 'facility' else 'amenity' end as venue_kind, coalesce(a.accessibility, f.accessibility, '{}') as accessibility from events e join buildings b on b.id = e.building_id join pilot_areas pa on pa.id = b.pilot_area_id left join amenities a on a.id = e.amenity_id left join facilities f on f.id = e.facility_id left join lateral public.rsvp_counts(e.id, e.building_id) c on true left join event_rsvps mine on mine.event_id = e.id and mine.user_id = $1 where e.building_id = $2",
     [userId, buildingId],
   );
 }
@@ -147,6 +147,7 @@ function shapeEvent(row: Record<string, unknown>) {
     minParticipants: row.min_participants,
     goingCount: row.going_count,
     myRsvp: row.my_rsvp ?? null,
+    myInvitation: row.my_invitation ?? null,
     feedbackSubmitted: row.feedback_submitted,
     venue: {
       name: row.venue_name,
@@ -293,7 +294,7 @@ export function registerRoutes(app: FastifyInstance): void {
         const upcoming = query.data.status === "upcoming";
         const rows = all.rows.filter((row) =>
           upcoming
-            ? row.status === "published" && new Date(row.ends_at).getTime() > Date.now()
+            ? ((row.status === "published") || (row.status === "draft" && ["pending", "accepted"].includes(row.my_invitation as string))) && new Date(row.ends_at).getTime() > Date.now()
             : ["completed", "cancelled"].includes(row.status as string),
         );
         return rows.map((row) => shapeEvent(row));
@@ -444,6 +445,39 @@ export function registerRoutes(app: FastifyInstance): void {
       });
       return reply.send({ data: result });
     } catch (error) {
+      return handleRouteError(reply, error);
+    }
+  });
+
+  app.post("/api/events/:id/invitation", async (request, reply) => {
+    const userId = await residentId(request as AuthenticatedRequest, reply);
+    if (!userId) return;
+    const params = eventParams.safeParse(request.params);
+    const body = z.object({ response: z.enum(["accepted", "declined"]) }).safeParse(request.body);
+    if (!params.success) return problem(reply, 404, "NOT_FOUND", "This invitation could not be found.");
+    if (!body.success) return problem(reply, 400, "INVALID_RESPONSE", "Choose whether to accept or decline.");
+    try {
+      const result = await withMember(userId, async (client) => {
+        const response = await client.query(
+          "select public.respond_to_event_invite($1, $2) as result",
+          [params.data.id, body.data.response],
+        );
+        return response.rows[0]?.result as {
+          status: string;
+          eventStatus: string;
+          confirmed: boolean;
+          rsvpStatus: string | null;
+        };
+      });
+      if (result.status === "expired") {
+        return problem(reply, 409, "INVITATION_EXPIRED", "This invitation has expired.");
+      }
+      return reply.send({ data: result });
+    } catch (error) {
+      if (typeof error === "object" && error !== null && "code" in error) {
+        if (error.code === "P0002") return problem(reply, 404, "NOT_FOUND", "This invitation could not be found.");
+        if (error.code === "P0001") return problem(reply, 409, "INVITATION_CLOSED", "This invitation can no longer be changed.");
+      }
       return handleRouteError(reply, error);
     }
   });

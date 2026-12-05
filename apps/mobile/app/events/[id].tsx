@@ -34,6 +34,13 @@ export default function EventDetailScreen() {
     ]);
   };
   const rsvp = useMutation({ mutationFn: () => api.rsvp(eventId), onSuccess: refreshEventLists });
+  const invitation = useMutation({
+    mutationFn: (response: "accepted" | "declined") => api.respondToInvitation(eventId, response),
+    onSuccess: async (result) => {
+      await refreshEventLists();
+      if (result.status === "declined") router.replace("/(tabs)");
+    },
+  });
   const cancel = useMutation({ mutationFn: () => api.cancelRsvp(eventId), onSuccess: refreshEventLists });
   const feedback = useMutation({ mutationFn: (input: FeedbackInput) => api.submitFeedback(eventId, input), onSuccess: refreshEventLists });
 
@@ -48,7 +55,8 @@ export default function EventDetailScreen() {
   const isWaitlisted = item.myRsvp === "waitlisted";
   const spots = Math.max(0, item.capacity - item.goingCount);
   const canFeedback = item.status === "completed" && isGoing;
-  const canRsvp = item.status === "published" && !isGoing && !isWaitlisted;
+  const canRespondToInvitation = item.myInvitation === "pending";
+  const canRsvp = item.status === "published" && !canRespondToInvitation && !isGoing && !isWaitlisted;
   const confirmCancel = () => Alert.alert(
     "Leave this gathering?",
     "If you have a spot, the next neighbor on the waitlist may be invited.",
@@ -65,7 +73,7 @@ export default function EventDetailScreen() {
     <Screen>
       <Pressable style={styles.back} onPress={() => router.back()}><ArrowLeft color={colors.ink} size={20} /><Text style={styles.backText}>Gatherings</Text></Pressable>
       <View style={styles.heroIcon}><CalendarDays color={colors.green} size={25} /></View>
-      <Eyebrow>{item.category.replaceAll("-", " ")} · {item.status === "completed" ? "Past gathering" : "Neighborhood gathering"}</Eyebrow>
+      <Eyebrow>{item.category.replaceAll("-", " ")} · {canRespondToInvitation ? "Your invitation" : item.status === "draft" ? "Gathering proposal" : item.status === "completed" ? "Past gathering" : "Neighborhood gathering"}</Eyebrow>
       <Title>{item.title}</Title>
       <Body>{item.description}</Body>
 
@@ -81,9 +89,11 @@ export default function EventDetailScreen() {
 
       {item.status === "published" && isGoing && <InlineNotice>You’re in! We’ll let you know if anything changes.</InlineNotice>}
       {item.status === "published" && isWaitlisted && <InlineNotice>You’re on the waitlist. We’ll notify you if a spot opens.</InlineNotice>}
+      {item.status === "draft" && item.myInvitation === "accepted" && <InlineNotice>You’re in. The coordinator is waiting for enough neighbors to accept before confirming the meetup.</InlineNotice>}
+      {canRespondToInvitation && <><InlineNotice>{item.status === "draft" ? "This meetup will be confirmed when at least four neighbors accept." : "This gathering is confirmed. Accept to reserve your place."}</InlineNotice><Button onPress={() => invitation.mutate("accepted")} loading={invitation.isPending}>Accept invitation</Button><Button secondary onPress={() => invitation.mutate("declined")} loading={invitation.isPending}>Not this time</Button></>}
       {canRsvp && <Button onPress={() => rsvp.mutate()} loading={rsvp.isPending}>{spots > 0 ? "Save me a spot" : "Join the waitlist"}</Button>}
       {(isGoing || isWaitlisted) && item.status === "published" && <Button secondary onPress={confirmCancel} loading={cancel.isPending}>Cancel my RSVP</Button>}
-      {(rsvp.isError || cancel.isError) && <InlineNotice error>{(rsvp.error ?? cancel.error) instanceof Error ? (rsvp.error ?? cancel.error)?.message : "We couldn’t update your RSVP. Try again."}</InlineNotice>}
+      {(rsvp.isError || cancel.isError || invitation.isError) && <InlineNotice error>{(rsvp.error ?? cancel.error ?? invitation.error) instanceof Error ? (rsvp.error ?? cancel.error ?? invitation.error)?.message : "We couldn’t update your RSVP. Try again."}</InlineNotice>}
 
       {canFeedback && (
         <View style={styles.feedbackCard}>

@@ -2,7 +2,7 @@
 
 Borough Buddy helps apartment neighbors meet through small, free gatherings. Residents join with a building invite, share interests and availability, browse coordinated meetups, RSVP or waitlist, get updates, and leave private feedback.
 
-The sprint blueprints supplied with the project describe chat and recurring events in some role plans. The repository’s current product rules explicitly exclude those from this MVP, so this implementation follows the current repository scope: event coordination, RSVP and waitlist, notifications, feedback, and audited integration work.
+The Codex Pro blueprint calls for event coordination, invitations, RSVP, notifications, private feedback, follow-up gatherings, and integration work. Borough Buddy implements small private invitation cohorts and requires enough residents to accept before an event is published. Follow-up gatherings are opt-in invitations; there is no automatic recurring enrollment or resident chat.
 
 ## What is implemented
 
@@ -100,4 +100,4 @@ pnpm agent:run -- <building-uuid>
 - The planner cannot publish through an unrestricted database connection. Its publication function checks the active building context, running agent run, opt-in/building flags, venue, schedule, group size, content, and active-event limits.
 - RSVP capacity is serialized per event. Leaving a spot promotes the oldest waitlisted resident and creates an in-app update.
 - Feedback is private to its author; the planner receives no comments.
-- The MVP has no resident chat, recurring series, resident-created events, payments, or admin UI. Pilot data and controls are managed by audited scripts.
+- The MVP has no resident chat, automatically enrolled recurring series, resident-created events, payments, or admin UI. Follow-up gatherings are proposed privately to residents who opted in to meeting again, and each proposal requires a fresh acceptance. Pilot data and controls are managed by audited scripts.

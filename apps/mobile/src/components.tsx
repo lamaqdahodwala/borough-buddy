@@ -153,12 +153,18 @@ export function EventCard({
   onPress: () => void;
 }) {
   const available = Math.max(event.capacity - event.goingCount, 0);
-  const badge = event.status === "published"
+  const badge = event.myInvitation === "pending"
+    ? "INVITED"
+    : event.status === "draft"
+      ? "WAITING"
+      : event.status === "published"
     ? "FREE"
     : event.status === "cancelled"
       ? "CANCELLED"
       : "PAST";
-  const attendanceLabel = event.status === "published"
+  const attendanceLabel = event.status === "draft"
+    ? `${event.minParticipants} yes responses needed to confirm`
+    : event.status === "published"
     ? `${event.goingCount} going${available > 0 ? " · " + available + " spots" : " · at capacity"}`
     : `${event.goingCount} RSVP${event.goingCount === 1 ? "" : "s"}`;
   return (

@@ -92,6 +92,16 @@ export const api = {
       method: "POST",
       body: JSON.stringify({}),
     }),
+  respondToInvitation: (eventId: string, response: "accepted" | "declined") =>
+    request<{
+      status: "accepted" | "declined";
+      eventStatus: "draft" | "published";
+      confirmed: boolean;
+      rsvpStatus: "going" | "waitlisted" | null;
+    }>("/events/" + eventId + "/invitation", {
+      method: "POST",
+      body: JSON.stringify({ response }),
+    }),
   cancelRsvp: (eventId: string) =>
     request<{ cancelled: boolean; waitlistPromoted: boolean }>(
       "/events/" + eventId + "/rsvp",

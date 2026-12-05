@@ -8,6 +8,15 @@ export const eventStatusSchema = z.enum([
 ]);
 export type EventStatus = z.infer<typeof eventStatusSchema>;
 
+export const eventInviteStatusSchema = z.enum([
+  "pending",
+  "accepted",
+  "declined",
+  "withdrawn",
+  "expired",
+]);
+export type EventInviteStatus = z.infer<typeof eventInviteStatusSchema>;
+
 export const rsvpStatusSchema = z.enum(["going", "waitlisted", "cancelled"]);
 export type RsvpStatus = z.infer<typeof rsvpStatusSchema>;
 
@@ -79,6 +88,7 @@ export const eventSummarySchema = z.object({
   minParticipants: z.number().int(),
   goingCount: z.number().int(),
   myRsvp: rsvpStatusSchema.nullable(),
+  myInvitation: eventInviteStatusSchema.nullable(),
   feedbackSubmitted: z.boolean(),
   venue: z.object({
     name: z.string(),
@@ -113,6 +123,8 @@ export const apiEnvelopeSchema = z.object({
 
 export const notificationTypeSchema = z.enum([
   "published",
+  "invitation",
+  "recurring",
   "reminder",
   "waitlist",
   "cancellation",
