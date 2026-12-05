@@ -10,6 +10,11 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     services:
+      mailpit:
+        image: axllent/mailpit:v1.29
+        ports:
+          - 1025:1025
+          - 8025:8025
       postgres:
         image: postgis/postgis:16-3.5
         env:
@@ -36,6 +41,7 @@ jobs:
           node-version: 24
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:migrate
+      - run: pnpm --filter @boroughbuddy/db exec tsx --test test/resident-acceptance.test.ts
       - run: pnpm --filter @boroughbuddy/api exec tsx --test test/event-privacy.test.ts
       - run: pnpm --filter @boroughbuddy/agent typecheck
       - run: pnpm test
