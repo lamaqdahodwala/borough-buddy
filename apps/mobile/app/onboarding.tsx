@@ -81,7 +81,7 @@ export default function OnboardingScreen() {
       ],
       maxGroupSize: 8,
       maxWalkMinutes: 15,
-      optedInToPlanning: true,
+      optedInToPlanning: false,
       consentVersion: "2026-12-01",
     },
   });

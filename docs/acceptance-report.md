@@ -2,7 +2,7 @@
 
 ## Local engineering verification
 
-The native Mac demo was started against a dedicated PostgreSQL 16/PostGIS database and Mailpit, stopped, and restarted. A repeat run found and reused the same confirmed gathering and pending invitation. The browser flow rendered the welcome screen, submitted a real local email code, showed a confirmed event in the resident feed, and opened its venue details. The Docker launcher is configured separately; native startup is the Mac path exercised here.
+The native Mac demo was started against a dedicated PostgreSQL 16/PostGIS database and Mailpit, stopped, and restarted. A repeat run found and reused the same confirmed gathering and pending invitation. The browser flow rendered the welcome screen, submitted a real local email code, showed a confirmed event in the resident feed, and opened its venue details. A second browser account opened its actionable invitation. A new synthetic resident redeemed a single-use invite, completed onboarding, and reached the feed. The Docker launcher is configured separately; native startup is the Mac path exercised here.
 
 The database acceptance run used synthetic accounts and the actual API and worker. It verified:
 

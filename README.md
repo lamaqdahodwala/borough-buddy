@@ -54,7 +54,7 @@ BOROUGH_DEMO_MAILPIT="/path/to/mailpit" \
 pnpm demo:start
 ```
 
-Use a standard Node installation that can load Expo’s native CSS dependency. The launcher keeps local state in `~/.borough-buddy-demo`. It refuses to start if ports 55432, 11025, 18025, 14000, or 18081 are occupied. The native path starts a separate PostgreSQL cluster. For the full backend acceptance run before the demo opens, set `BOROUGH_DEMO_VERIFY=1`.
+Use a standard Node installation that can load Expo’s native CSS dependency. The launcher keeps local state in `~/.borough-buddy-demo`. It refuses to start if ports 55432, 11025, 18025, 14000, or 18081 are occupied. The native path starts a separate PostgreSQL cluster. To save the native paths for future starts, place a `native.json` file in that state directory with `postgresBin` and `mailpit` set to those paths. You can also set `nodeBin` to the directory containing your standard Node executable. For the full backend acceptance run before the demo opens, set `BOROUGH_DEMO_VERIFY=1`.
 
 For a physical phone, set `EXPO_PUBLIC_API_URL` in `.env` to the computer’s LAN address, such as `http://192.168.1.20:4000`. For an Android emulator, use `http://10.0.2.2:4000`. `EXPO_PUBLIC_EAS_PROJECT_ID` is needed to register push tokens in an EAS build. Use a strong `AUTH_SECRET` outside local development.
 

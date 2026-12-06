@@ -75,8 +75,15 @@ async function start() {
   const inbox = "http://localhost:" + port.mail;
   const url = (user, credential = user) =>
     `postgres://${user}:${credential}@127.0.0.1:${port.postgres}/borough_buddy`;
+  const nativeFile = join(directory, "native.json");
+  const native = existsSync(nativeFile)
+    ? JSON.parse(readFileSync(nativeFile, "utf8"))
+    : {};
   const env = {
     ...process.env,
+    ...(native.nodeBin
+      ? { PATH: native.nodeBin + ":" + process.env.PATH }
+      : {}),
     NODE_ENV: "development",
     API_PORT: String(port.api),
     API_HOST: "127.0.0.1",
@@ -105,8 +112,9 @@ async function start() {
     BOROUGH_POSTGRES_PASSWORD: password,
     COMPOSE_PROJECT_NAME: "borough-buddy-demo",
   };
-  const postgresBin = process.env.BOROUGH_DEMO_POSTGRES_BIN;
-  const mailpit = process.env.BOROUGH_DEMO_MAILPIT;
+  const postgresBin =
+    process.env.BOROUGH_DEMO_POSTGRES_BIN ?? native.postgresBin;
+  const mailpit = process.env.BOROUGH_DEMO_MAILPIT ?? native.mailpit;
   const composeServices = [];
 
   let closing = false;
