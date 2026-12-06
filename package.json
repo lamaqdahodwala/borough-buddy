@@ -16,6 +16,7 @@
     "db:generate": "pnpm --filter @boroughbuddy/db db:generate",
     "db:migrate": "pnpm --filter @boroughbuddy/db db:migrate",
     "db:seed": "pnpm --filter @boroughbuddy/db db:seed",
+    "demo:setup": "pnpm --filter @boroughbuddy/db demo:setup",
     "ops": "pnpm --filter @boroughbuddy/db ops",
     "agent:run": "pnpm --filter @boroughbuddy/worker run-once"
   },

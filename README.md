@@ -40,6 +40,28 @@ pnpm dev
 
 `pnpm dev` starts the API, background worker, and Expo app. For focused work, use `pnpm dev:api`, `pnpm dev:worker`, or `pnpm dev:mobile`. The SMTP sink is available at [http://localhost:8025](http://localhost:8025); development email sign-in codes appear there.
 
+### Run a synthetic Mac demo
+
+The local demo creates clearly labeled test residents, a test building, and a test venue in your local database, then leaves one confirmed follow-up gathering seven days ahead. It does not create real pilot data or enable automated planning outside the demo run. Docker Desktop on Apple silicon uses amd64 emulation for the pinned PostGIS image.
+
+```bash
+cp .env.example .env
+pnpm install
+docker compose up -d postgres mailpit
+pnpm db:migrate
+pnpm demo:setup
+```
+
+Then start the API, worker, and web app in three terminals:
+
+```bash
+pnpm dev:api
+pnpm dev:worker
+pnpm --filter @boroughbuddy/mobile web
+```
+
+Open [http://localhost:8081](http://localhost:8081), sign in with the synthetic email printed by `pnpm demo:setup`, and read its one-time code at [http://localhost:8025](http://localhost:8025). The seeded demo account is already a member of the local demo building; no invite code is needed. `pnpm demo:setup` is for a fresh local database and creates new synthetic records each time it runs.
+
 For a physical phone, set `EXPO_PUBLIC_API_URL` in `.env` to the computer’s LAN address, such as `http://192.168.1.20:4000`. For an Android emulator, use `http://10.0.2.2:4000`. `EXPO_PUBLIC_EAS_PROJECT_ID` is needed to register push tokens in an EAS build. Use a strong `AUTH_SECRET` outside local development.
 
 ## Prepare a real pilot

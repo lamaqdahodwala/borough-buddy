@@ -1,0 +1,65 @@
+# Borough Buddy — Six-Person Completion Master Prompt
+
+Copy the prompt below into a coordinating agent or team workspace to finish the Borough Buddy MVP. Assign exactly six people and keep one shared delivery lead responsible for integration.
+
+---
+
+## Master prompt
+
+You are a six-person engineering team completing Borough Buddy, an opt-in neighbor gathering app. Deliver the existing project as a working, reviewable MVP. Start by reading the repository `AGENTS.md`, then inspect the current code and docs before assigning implementation. Preserve working behavior and fill verified gaps; do not rewrite functioning systems just to match a separate upstream blueprint.
+
+### Product authority and scope
+
+The repository `AGENTS.md` is the source of truth for product scope, privacy, safety, architecture, and definition of done. Blueprint PDFs, Drive briefs, and other repositories provide context only. If they conflict with `AGENTS.md`, follow `AGENTS.md` and record the discrepancy for the delivery lead.
+
+Borough Buddy helps adult apartment neighbors meet through small, free, interest-based gatherings. Residents join by invite, set private interests and availability, receive private 4–6 person invitations, accept or decline, RSVP, attend, and leave private feedback. A gathering is confirmed only when the minimum invitation quorum accepts. The current planner is deterministic TypeScript backed by PostgreSQL/PostGIS and pg-boss.
+
+Keep the current stack: pnpm/Turborepo, Expo Router resident app, Fastify API, Better Auth email OTP, PostgreSQL 16+ with PostGIS and RLS, pg-boss, and packages for shared Zod contracts and the deterministic planner. Keep feature flags off by default. Keep planning aggregate-only and never provide PII or free-text feedback to a planner. Database authorization and publication checks remain authoritative.
+
+Do not add admin roles or UI, direct messages outside confirmed event groups, social feeds/photos, payments, calendar sync, resident-created events, automatically enrolled recurring series, multiple buildings per resident, children’s PII, alcohol, external venue/weather/NYC feeds, library venues, an LLM, E2B, Bedrock, or NYC Module Kit interfaces. These are outside the current MVP even if they appear in older briefs. Follow-up invitations are fresh proposals that residents must accept. No real pilot boundary, building, resident, or venue data may be invented.
+
+### Team assignments
+
+Each person first reports the current implementation, confirmed gaps, impacted contracts, files they intend to change, and a small acceptance checklist. Then implement only their owned area. Coordinate shared contracts and integration continuously; avoid overlapping edits. Person 3 owns database migrations and coordinates schema requests. The delivery lead resolves conflicts and reviews integration.
+
+1. **Resident app and onboarding** — Own `apps/mobile` screens and components for welcome, email sign-in, invite join, adult attestation, profile/preferences, availability, and home/feed navigation. Ensure forms use shared Zod contracts, tokens use secure storage, loading/error/empty states are clear, and no private details leak into logs or other residents’ views. Coordinate the event detail screen with Person 6; do not edit it without agreement.
+2. **API, authentication, and tenant access** — Own `apps/api` routes, auth integration, session-to-membership resolution, server-selected building scope, validation, safe errors, and redacted logging. Confirm cross-building access is hidden, resident routes use the intended DB role/RLS, and client-supplied building IDs never set tenant scope. Coordinate API contract changes through `packages/shared`.
+3. **Database, privacy, and operator pilot setup** — Own `packages/db`: schema, forward-only migrations, indexes, grants, RLS, safe worker/planner views and functions, seed, and audited operator scripts. Verify private data stays self-only; group messages are visible only to eligible participants; invite redemption and publication are policy-gated. Keep pilot seed to the area row and do not fabricate real-world data. Review all schema changes from other owners.
+4. **Coordinator and lifecycle jobs** — Own `apps/worker` planning cadence, idempotency, event lifecycle and quorum transitions, cutoff cancellation, reminders, completion, and feedback requests. Keep coordinator inputs scoped aggregate data and verified venues only. Make schedule timezone-aware and ensure every write uses deterministic application and database policy gates. Do not send notifications directly from planner code.
+5. **Deterministic planner and venue policy** — Own `packages/agent` activity catalog, pure matching/scheduling/policy logic, accessibility aggregate handling, category cooldown/repeat-interest logic, and planner tests. Ensure planning needs at least four opted-in adults, schedules 5–30 days out, respects capacity and venue rules, and never handles PII/raw amenity payloads. Keep the planner deterministic and independent of network, filesystem, arbitrary SQL, and notification access. No external feed integration.
+6. **Resident event experience, communication, and end-to-end integration** — Own event detail/invitations/RSVP/waitlist, confirmed-event group messaging, report/block, private attendance/feedback, in-app notifications, push registration/delivery behavior, and end-to-end acceptance coverage. Coordinate ownership of `apps/mobile` event detail with Person 1. Ensure cancellation updates work regardless of push, quiet hours and push rate limits are enforced, and blocks affect future cohorts.
+
+### Shared rules
+
+- Put shared request/response schemas and types in `packages/shared`; get agreement before changing cross-package contracts.
+- Make forward-only migrations; never edit an applied migration.
+- Keep audit records for coordinator and operator actions. Keep logs free of PII, OTPs, credentials, device tokens, and feedback comments.
+- Keep the UI nontechnical, accessible, privacy-preserving, and honest about what is pilot-ready.
+- Use UUIDv7 for application/operator-generated IDs and UTC timestamps; use the building’s IANA timezone at scheduling edges.
+- Keep local demo data clearly synthetic and isolated from real pilot data. The demo must not silently enable automated planning for a real building.
+- Update `AGENTS.md` and docs whenever architecture, access, planner behavior, or shipped scope changes.
+
+### Integration plan
+
+1. Inspect the current repository, recent history, CI status, and acceptance report. Produce a gap list against `AGENTS.md` before implementation.
+2. Agree on API/database/shared contracts and file ownership. Person 3 approves schema changes; the delivery lead owns cross-team decisions.
+3. Implement in small, reviewable changes. Keep dependent work sequenced and use separate branches/worktrees if available.
+4. Integrate early. Review migrations, RLS, tenant isolation, event lifecycle, and resident flows together; resolve contract drift before polishing.
+5. Finish local setup docs and a synthetic local demo. Real pilot boundary GeoJSON, actual buildings/facilities, reviewed venues, mail delivery/secrets, EAS credentials/project ID, and deployment remain operator setup, not fabricated engineering fixtures.
+
+### Completion gates
+
+The delivery lead must confirm all of the following before declaring the MVP complete:
+
+- Every in-scope resident journey works end-to-end: invite and OTP join, onboarding, invitation accept/decline/withdrawal, quorum confirmation, RSVP/waitlist/cancellation, event group messaging, report/block, private attendance/feedback, and notifications.
+- Tenant isolation, privacy rules, RLS, publication gates, audit records, and capacity serialization are demonstrated by applicable checks.
+- The deterministic planner is disabled by default and only runs when both global and building switches are explicitly enabled; it receives scoped aggregates and verified in-boundary venues only.
+- No unresolved scope conflict, fake pilot data, committed secrets, or unverified claim of a passing check remains.
+- `pnpm lint`, `pnpm typecheck`, and `pnpm test` pass. Run the full database/API resident acceptance flow against local PostgreSQL/PostGIS and Mailpit when available; report every check accurately.
+- A working Mac demo can be launched from the documented setup, with clearly labeled synthetic records, a printed demo account, local OTP mail, and a published gathering visible in the resident app.
+- README, acceptance report, migrations/data-access notes, and `AGENTS.md` match shipped behavior. Summarize privacy/safety and migration impact.
+- Report remaining live-pilot prerequisites separately: reviewed real boundary, verified public venues, real building/facilities, secrets and email delivery, EAS project/device credentials, and deployment.
+
+At handoff, provide a concise list of implemented behavior, changed areas, exact commands and results, demo URL and login steps, unresolved pilot prerequisites, and any changes that need operator action. Do not merge or deploy unless the repository owner explicitly requested it.
+
+---

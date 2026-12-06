@@ -97,6 +97,7 @@ async function call(cookie: string, path: string, method = "GET", body?: unknown
 }
 
 test("six resident signup through a confirmed, private follow-up", { timeout: 240_000 }, async () => {
+  const keepDemoEvent = process.env.BOROUGH_DEMO_MODE === "true";
   const areaId = randomUUID();
   const buildingId = randomUUID();
   const venueId = randomUUID();
@@ -124,7 +125,7 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
     try { await waitFor(api + "/health"); } catch { throw new Error("API failed to start: " + apiOutput); }
 
     const tag = randomUUID().slice(0,8);
-    const residents: Array<{ cookie: string; id: string }> = [];
+    const residents: Array<{ cookie: string; id: string; email: string }> = [];
     for (let n=0; n<9; n+=1) {
       const email = "resident-"+n+"-"+tag+"@boroughbuddy.test";
       const cookie = await signIn(email,"Resident "+n);
@@ -141,7 +142,7 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
       assert.equal(me.response.status,200);
       assert.equal(me.payload.data.resident.onboardingComplete,true);
       assert.equal(me.payload.data.resident.interests.length,2);
-      residents.push({cookie,id:String(me.payload.data.resident.id)});
+      residents.push({cookie,id:String(me.payload.data.resident.id),email});
     }
 
     await db.query("insert into resident_blocks(building_id,blocker_user_id,blocked_user_id) values($1,$2,$3)",[buildingId,residents[0].id,residents[1].id]);
@@ -220,14 +221,19 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
       assert.equal((await call(resident.cookie,"/api/events/"+followupId+"/invitation","POST",{response:"accepted"})).response.status,200);
     }
     assert.equal((await call(repeatResidents[0].cookie,"/api/events/"+followupId)).payload.data.status,"published","follow-up invitations require fresh acceptance");
-    await db.query("update events set starts_at=now()+interval '24 hours',ends_at=now()+interval '25 hours',updated_at=now() where id=$1",[followupId]);
-    assert.equal((await call(repeatResidents[3].cookie,"/api/events/"+followupId+"/rsvp","DELETE")).response.status,200);
-    await runLifecycleJobs();
-    const cancelledRepeat=(await db.query("select status,cancellation_reason from events where id=$1",[followupId])).rows[0];
-    assert.equal(cancelledRepeat.status,"cancelled","the lifecycle cancels an event below quorum within 48 hours");
-    assert.equal(cancelledRepeat.cancellation_reason,"low_rsvp");
-    const cancellationNotice=await call(repeatResidents[0].cookie,"/api/me/notifications");
-    assert.ok(cancellationNotice.payload.data.some((item:any)=>item.eventId===followupId&&item.type==="cancellation"),"cancellation should notify the remaining attendees");
+    if (keepDemoEvent) {
+      await db.query("update events set starts_at=now()+interval '7 days',ends_at=now()+interval '8 days',updated_at=now() where id=$1",[followupId]);
+      console.info("Synthetic local demo account: " + repeatResidents[0].email);
+    } else {
+      await db.query("update events set starts_at=now()+interval '24 hours',ends_at=now()+interval '25 hours',updated_at=now() where id=$1",[followupId]);
+      assert.equal((await call(repeatResidents[3].cookie,"/api/events/"+followupId+"/rsvp","DELETE")).response.status,200);
+      await runLifecycleJobs();
+      const cancelledRepeat=(await db.query("select status,cancellation_reason from events where id=$1",[followupId])).rows[0];
+      assert.equal(cancelledRepeat.status,"cancelled","the lifecycle cancels an event below quorum within 48 hours");
+      assert.equal(cancelledRepeat.cancellation_reason,"low_rsvp");
+      const cancellationNotice=await call(repeatResidents[0].cookie,"/api/me/notifications");
+      assert.ok(cancellationNotice.payload.data.some((item:any)=>item.eventId===followupId&&item.type==="cancellation"),"cancellation should notify the remaining attendees");
+    }
   } finally {
     if (worker) await worker.stop({graceful:true,timeout:10_000});
     if (process.env.DATABASE_URL) {
