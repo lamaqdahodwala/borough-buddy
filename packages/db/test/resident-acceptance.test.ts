@@ -377,6 +377,22 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
       assert.equal(cancelledRepeat.cancellation_reason,"low_rsvp");
       const cancellationNotice=await call(repeatResidents[0].cookie,"/api/me/notifications");
       assert.ok(cancellationNotice.payload.data.some((item:any)=>item.eventId===followupId&&item.type==="cancellation"),"cancellation should notify the remaining attendees");
+
+      const declinedDraft = randomUUID();
+      await db.query(
+        "insert into events(id,building_id,source,title,description,category,rationale,expected_attendance,starts_at,ends_at,timezone,status,capacity,min_participants,amenity_id) values($1,$2,'acceptance','Declined draft fixture','Synthetic','test','Test cutoff',4,now()+interval '24 hours',now()+interval '25 hours','America/New_York','draft',6,4,$3)",
+        [declinedDraft, buildingId, venueId],
+      );
+      await db.query(
+        "insert into event_invites(id,building_id,event_id,user_id,status,expires_at) values($1,$2,$3,$4,'declined',now()-interval '24 hours')",
+        [randomUUID(), buildingId, declinedDraft, residents[8].id],
+      );
+      await runLifecycleJobs();
+      const closed = await db.query("select status from events where id=$1", [declinedDraft]);
+      assert.equal(closed.rows[0].status, "cancelled", "the cutoff also closes drafts with only declined invitations");
+      const declinedNotices = await call(residents[8].cookie, "/api/me/notifications");
+      assert.ok(!declinedNotices.payload.data.some((item:any)=>item.eventId===declinedDraft));
+
     }
   } finally {
     if (worker) await worker.stop({graceful:true,timeout:10_000});

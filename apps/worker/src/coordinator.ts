@@ -37,6 +37,7 @@ async function recordPlanningSkip(
 export async function coordinateBuilding(
   buildingId: string,
   now = new Date(),
+  planningWeekAt = now,
 ): Promise<string | null> {
   if (process.env.GLOBAL_AGENT_ENABLED !== "true") return null;
   const runId = v7();
@@ -59,7 +60,10 @@ export async function coordinateBuilding(
     const context = parsePlanningContext(rawContext, buildingId);
     if (!context) throw new Error("invalid_planning_context");
     const idempotencyKey =
-      "building:" + buildingId + ":week:" + weekKey(now, context.timezone);
+      "building:" +
+      buildingId +
+      ":week:" +
+      weekKey(planningWeekAt, context.timezone);
     const run = await client.query(
       "insert into agent_runs (id, building_id, idempotency_key, status, prompt_version, eligible_count, summary) values ($1, $2, $3, 'running', 'deterministic-v1', $4, '{}'::jsonb) on conflict (idempotency_key) do nothing returning id",
       [runId, buildingId, idempotencyKey, context.eligibleResidentCount],
@@ -165,7 +169,10 @@ export async function coordinateBuilding(
   return proposedEventId;
 }
 
-export async function planEnabledBuildings(now = new Date()): Promise<void> {
+export async function planEnabledBuildings(
+  now = new Date(),
+  planningWeekAt = now,
+): Promise<void> {
   if (process.env.GLOBAL_AGENT_ENABLED !== "true") return;
   const enabled = await workerPool.query(
     "select id from public.worker_enabled_buildings order by id",
@@ -173,7 +180,11 @@ export async function planEnabledBuildings(now = new Date()): Promise<void> {
   let failure: unknown;
   for (const row of enabled.rows) {
     try {
-      const eventId = await coordinateBuilding(String(row.id), now);
+      const eventId = await coordinateBuilding(
+        String(row.id),
+        now,
+        planningWeekAt,
+      );
       if (eventId) console.info("A neighborhood gathering was coordinated.");
     } catch (error) {
       failure ??= error;
@@ -265,7 +276,7 @@ async function processBuildingLifecycle(
     }
 
     const expiringInvitations = await client.query(
-      "select e.id, e.title from events e where e.building_id = $1 and e.status = 'draft' and e.starts_at <= now() + interval '48 hours' and exists (select 1 from event_invites i where i.event_id = e.id and i.status in ('pending', 'accepted')) order by e.starts_at, e.id for update",
+      "select e.id, e.title from events e where e.building_id = $1 and e.status = 'draft' and e.starts_at <= now() + interval '48 hours' and exists (select 1 from event_invites i where i.event_id = e.id and i.building_id = e.building_id) order by e.starts_at, e.id for update",
       [buildingId],
     );
     for (const event of expiringInvitations.rows) {

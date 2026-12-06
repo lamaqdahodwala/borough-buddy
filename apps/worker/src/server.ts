@@ -47,16 +47,24 @@ export async function startWorker() {
     { tz: "UTC", singletonKey: "event-lifecycle-sweep" },
   );
 
-  await boss.work("agent.plan", { batchSize: 1 }, async (jobs) => {
-    const data = jobs[0]?.data as { asOf?: unknown } | undefined;
-    const asOf =
-      process.env.NODE_ENV === "test" && typeof data?.asOf === "string"
-        ? new Date(data.asOf)
-        : new Date();
-    await planEnabledBuildings(
-      Number.isNaN(asOf.getTime()) ? new Date() : asOf,
-    );
-  });
+  await boss.work(
+    "agent.plan",
+    { batchSize: 1, includeMetadata: true },
+    async ([job]) => {
+      if (!job) return;
+      const data = job.data as { asOf?: unknown } | undefined;
+      const testClock =
+        process.env.NODE_ENV === "test" && typeof data?.asOf === "string"
+          ? new Date(data.asOf)
+          : null;
+      if (testClock && !Number.isNaN(testClock.getTime())) {
+        await planEnabledBuildings(testClock);
+        return;
+      }
+      // Retries use the job's original week but still plan from the current time.
+      await planEnabledBuildings(new Date(), job.createdOn);
+    },
+  );
   await boss.work("event.lifecycle", { batchSize: 1 }, async (jobs) => {
     if (jobs.length === 0) return;
     await runLifecycleJobs();
