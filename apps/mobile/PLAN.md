@@ -158,3 +158,36 @@ Each phase leaves `apps/mobile/` runnable on Expo Go / simulator and ends at a c
 - Invitations are never auto-accepted; state changes only on explicit user tap.
 - All dates render in `America/New_York` via `date-fns-tz`, never raw device timezone assumptions.
 - Zero modifications outside `apps/mobile/` so other teammates' directories remain untouched.
+
+## Handoff notes (after Phase 2)
+
+**Where things live**
+- `app/`: routes only. `_layout.tsx` holds the providers and the `Stack.Protected` auth guard; `(auth)/sign-in.tsx`; `index.tsx` is the temporary showcase plus session panel.
+- `src/components/`: UI primitives, all exported from `index.ts` (import from `@/components`). `StateViews.tsx` holds Loading/Empty/Error.
+- `src/theme/tokens.ts`: colors, spacing, radii, typography, shadows, `touchTarget`. `src/config/env.ts`: Zod-validated `EXPO_PUBLIC_*`.
+- `src/api/`: `contracts.ts` (Zod schemas, types, display labels), `client.ts` (interfaces + mock/remote switch), `mockData.ts` (seed), `mockDb.ts` (AsyncStorage), `mockClient.ts`, `remoteClient.ts`, `queries.ts` (hooks), `errors.ts` (`ApiError`).
+- `src/auth/`: `AuthContext.tsx` (`useAuth`, `useApi`), `tokenStorage.ts`. `src/utils/`: `dates.ts`, `logger.ts`. Tests: `src/__tests__/`.
+
+**Conventions**
+- `@/` maps to `src/`. Components are PascalCase files with named exports; route files are kebab-case with default exports.
+- Screens are composed from `Screen` + existing primitives + `StyleSheet` using tokens only. No hex values or new primitives in screens.
+- Screens never import `mockClient`/`remoteClient` directly; they use the hooks in `queries.ts`. Query keys are scoped by user ID.
+- Forms use React Hook Form + `zodResolver` + `Controller` around `TextField` (see `sign-in.tsx`).
+- Show errors with `userMessageFor(error)`. Log with `logger` only; never log PII. Format dates with `utils/dates.ts`, never `toLocaleString`.
+- Seed data is made up; public payloads must pass the strict schemas. Mock mode adds 350ms latency so loading states show.
+
+**Known bugs / shortcuts**
+- Typed routes are generated into gitignored `.expo/`: a fresh clone needs one `pnpm start` before `pnpm typecheck`.
+- Mock data is persisted on first launch with dates relative to that moment. After editing `mockData.ts` or a few days, tap "Reset demo data".
+- Web stores the auth token in AsyncStorage (secure-store has no web support). Not yet tested on a device or in Expo Go.
+- `app/index.tsx` showcase + session panel are temporary (replaced in Phase 4). The simulated error takes ~3s to show because of 2 query retries.
+- Mock IDs and tokens are not UUIDv7 or cryptographically random. `approxWalkMinutes` is per venue, not per user. `getGroups` ignores the empty-neighborhood toggle.
+- 8 venues vs. the spec's 15–25; Stuyvesant Square Park is just outside the East Village. Remote endpoint paths are unconfirmed (Member 2).
+- Local `pnpm-workspace.yaml` (declines the `@parcel/watcher` build) should move to the root workspace when one exists.
+
+**Phase 3 should reuse**
+- `useMe()` + `useUpdateProfile()` to save each step. Partial updates are valid while `onboardingCompleted` is false; set it to `true` only on the consent step, where the full profile is validated.
+- `UpdateProfileInputSchema` / its field schemas, `MIN_INTERESTS`, `interestLabels`, `neighborhoodAreaLabels`, `GroupSizeSchema`, `WalkMinutesSchema`, `IndoorOutdoorPrefSchema`, and the `Day`/`TimeBlock` enums.
+- `Chip` (multi-select with `aria-checked`), `TextField`, `SwitchRow`, `Button`, `SectionHeader`, `Screen`.
+- Gate onboarding by adding a nested `Stack.Protected` in `app/_layout.tsx`, keyed on `me.onboardingCompleted`.
+- Defaults for new users come from `createEmptyProfile` (group size 5, 10 min walk, `either`).
