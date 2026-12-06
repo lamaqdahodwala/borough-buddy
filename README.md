@@ -42,7 +42,7 @@ pnpm dev
 
 ### Run a synthetic Mac demo
 
-The local demo creates clearly labeled test residents, a test building, and a test venue in your local database, then leaves one confirmed follow-up gathering seven days ahead. It does not create real pilot data or enable automated planning outside the demo run. Docker Desktop on Apple silicon uses amd64 emulation for the pinned PostGIS image.
+The local demo creates synthetic residents, a test building, and a test venue in a fresh local database. It leaves a confirmed follow-up gathering on the calendar and turns off planning for the demo building afterward. Docker Desktop on Apple silicon uses amd64 emulation for the pinned PostGIS image.
 
 ```bash
 cp .env.example .env
@@ -65,6 +65,8 @@ Open [http://localhost:8081](http://localhost:8081), sign in with the synthetic 
 For a physical phone, set `EXPO_PUBLIC_API_URL` in `.env` to the computer’s LAN address, such as `http://192.168.1.20:4000`. For an Android emulator, use `http://10.0.2.2:4000`. `EXPO_PUBLIC_EAS_PROJECT_ID` is needed to register push tokens in an EAS build. Use a strong `AUTH_SECRET` outside local development.
 
 ## Prepare a real pilot
+
+Person 3 owns live pilot data, deployment and email setup, and Expo EAS device push setup in the [six-person handoff](docs/six-person-master-prompt.md#live-pilot-handoff-person-3). The Mac browser demo uses local email and synthetic data and needs no live pilot credentials or Expo account.
 
 The database starts with an East Village pilot-area record (`MN0303`) but no boundary, building, residents, or venues. Planning and event publication stay disabled until an operator loads real approved data.
 

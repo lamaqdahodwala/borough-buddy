@@ -7,7 +7,7 @@ import {
   useState,
 } from "react";
 import type { PropsWithChildren } from "react";
-import { authClient } from "./auth-client.js";
+import { authClient } from "./auth-client";
 
 interface AuthState {
   ready: boolean;

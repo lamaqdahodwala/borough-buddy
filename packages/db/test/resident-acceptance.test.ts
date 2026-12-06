@@ -6,7 +6,21 @@ import { test } from "node:test";
 import { Pool } from "pg";
 
 const root = new URL("../../../", import.meta.url).pathname;
-const db = new Pool({ connectionString: process.env.MIGRATIONS_DATABASE_URL });
+const keepDemoEvent = process.env.BOROUGH_DEMO_MODE === "true";
+const connectionString = process.env.MIGRATIONS_DATABASE_URL;
+if (keepDemoEvent) {
+  const target = connectionString ? new URL(connectionString) : undefined;
+  assert.ok(
+    target &&
+      ["postgres:", "postgresql:"].includes(target.protocol) &&
+      ["localhost", "127.0.0.1"].includes(target.hostname) &&
+      ["", "5432"].includes(target.port) &&
+      target.pathname === "/borough_buddy" &&
+      !target.search,
+    "The demo requires a disposable local borough_buddy database on port 5432.",
+  );
+}
+const db = new Pool({ connectionString });
 const api = "http://127.0.0.1:4000";
 const mail = "http://127.0.0.1:8025";
 const runtime = {
@@ -97,7 +111,6 @@ async function call(cookie: string, path: string, method = "GET", body?: unknown
 }
 
 test("six resident signup through a confirmed, private follow-up", { timeout: 240_000 }, async () => {
-  const keepDemoEvent = process.env.BOROUGH_DEMO_MODE === "true";
   const areaId = randomUUID();
   const buildingId = randomUUID();
   const venueId = randomUUID();
@@ -222,7 +235,6 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
     }
     assert.equal((await call(repeatResidents[0].cookie,"/api/events/"+followupId)).payload.data.status,"published","follow-up invitations require fresh acceptance");
     if (keepDemoEvent) {
-      await db.query("update events set starts_at=now()+interval '7 days',ends_at=now()+interval '8 days',updated_at=now() where id=$1",[followupId]);
       console.info("Synthetic local demo account: " + repeatResidents[0].email);
     } else {
       await db.query("update events set starts_at=now()+interval '24 hours',ends_at=now()+interval '25 hours',updated_at=now() where id=$1",[followupId]);
@@ -236,6 +248,9 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
     }
   } finally {
     if (worker) await worker.stop({graceful:true,timeout:10_000});
+    if (keepDemoEvent) {
+      await db.query("update building_settings set agent_enabled=false where building_id=$1", [buildingId]);
+    }
     if (process.env.DATABASE_URL) {
       const {closePools}=await import("@boroughbuddy/db");
       await closePools();

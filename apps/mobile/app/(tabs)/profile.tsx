@@ -13,8 +13,8 @@ import {
 } from "lucide-react-native";
 import { useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
-import { ApiError, api } from "../../src/api.js";
-import { authClient } from "../../src/auth-client.js";
+import { ApiError, api } from "../../src/api";
+import { authClient } from "../../src/auth-client";
 import {
   Body,
   Button,
@@ -22,9 +22,9 @@ import {
   InlineNotice,
   Screen,
   Title,
-} from "../../src/components.js";
-import { useAuthState } from "../../src/providers.js";
-import { colors } from "../../src/theme.js";
+} from "../../src/components";
+import { useAuthState } from "../../src/providers";
+import { colors } from "../../src/theme";
 
 export default function ProfileScreen() {
   const router = useRouter();

@@ -25,10 +25,10 @@ import {
   InlineNotice,
   Screen,
   Title,
-} from "../src/components.js";
-import { authClient } from "../src/auth-client.js";
-import { useAuthState } from "../src/providers.js";
-import { colors, spacing } from "../src/theme.js";
+} from "../src/components";
+import { authClient } from "../src/auth-client";
+import { useAuthState } from "../src/providers";
+import { colors, spacing } from "../src/theme";
 
 const signInSchema = z.object({
   email: z.string().trim().email("Enter a valid email address."),

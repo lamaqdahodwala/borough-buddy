@@ -19,7 +19,7 @@ import {
   profileInputSchema,
   socialStyleSchema,
 } from "@boroughbuddy/shared";
-import { ApiError, api } from "../src/api.js";
+import { ApiError, api } from "../src/api";
 import {
   Body,
   Button,
@@ -28,8 +28,8 @@ import {
   Screen,
   Tag,
   Title,
-} from "../src/components.js";
-import { colors, spacing } from "../src/theme.js";
+} from "../src/components";
+import { colors, spacing } from "../src/theme";
 
 const profileFormSchema = profileInputSchema.omit({ isAdult: true });
 type ProfileFormInput = z.input<typeof profileFormSchema>;

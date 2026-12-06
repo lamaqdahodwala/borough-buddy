@@ -11,7 +11,7 @@
     "db:generate": "DOTENV_CONFIG_PATH=../../.env drizzle-kit generate",
     "db:migrate": "DOTENV_CONFIG_PATH=../../.env tsx src/migrate.ts",
     "db:seed": "DOTENV_CONFIG_PATH=../../.env tsx src/seed.ts",
-    "demo:setup": "DOTENV_CONFIG_PATH=../../.env BOROUGH_DEMO_MODE=true node --import dotenv/config --import tsx --test test/resident-acceptance.test.ts",
+    "demo:setup": "NODE_ENV=test DOTENV_CONFIG_PATH=../../.env BOROUGH_DEMO_MODE=true node --import dotenv/config --import tsx --test test/resident-acceptance.test.ts",
     "ops": "DOTENV_CONFIG_PATH=../../.env tsx src/operator.ts",
     "lint": "prettier --check src drizzle.config.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json"

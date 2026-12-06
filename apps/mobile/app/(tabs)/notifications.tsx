@@ -16,7 +16,7 @@ import {
   View,
 } from "react-native";
 import type { NotificationItem } from "@boroughbuddy/shared";
-import { ApiError, api } from "../../src/api.js";
+import { ApiError, api } from "../../src/api";
 import {
   Body,
   Button,
@@ -24,8 +24,8 @@ import {
   InlineNotice,
   Screen,
   Title,
-} from "../../src/components.js";
-import { colors } from "../../src/theme.js";
+} from "../../src/components";
+import { colors } from "../../src/theme";
 
 function notificationIcon(type: NotificationItem["type"]) {
   if (

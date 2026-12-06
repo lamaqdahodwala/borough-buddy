@@ -12,7 +12,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ArrowRight, CalendarDays, MapPin, Users } from "lucide-react-native";
 import type { EventSummary } from "@boroughbuddy/shared";
-import { colors, spacing } from "./theme.js";
+import { colors, spacing } from "./theme";
 
 export function Screen({
   children,

@@ -9,15 +9,15 @@ import {
   View,
 } from "react-native";
 import type { EventSummary } from "@boroughbuddy/shared";
-import { api } from "../../src/api.js";
+import { api } from "../../src/api";
 import {
   Body,
   Eyebrow,
   InlineNotice,
   Screen,
   Title,
-} from "../../src/components.js";
-import { colors } from "../../src/theme.js";
+} from "../../src/components";
+import { colors } from "../../src/theme";
 
 function eventDate(event: EventSummary) {
   return new Intl.DateTimeFormat("en-US", {

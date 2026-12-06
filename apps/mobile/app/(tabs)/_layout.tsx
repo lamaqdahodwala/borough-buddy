@@ -6,7 +6,7 @@ import {
   UserRound,
   Users,
 } from "lucide-react-native";
-import { colors } from "../../src/theme.js";
+import { colors } from "../../src/theme";
 
 export default function TabLayout() {
   return (

@@ -1,10 +1,10 @@
 import { Redirect } from "expo-router";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
-import { ApiError, api } from "../src/api.js";
-import { useAuthState } from "../src/providers.js";
-import { colors } from "../src/theme.js";
-import { Button } from "../src/components.js";
+import { ApiError, api } from "../src/api";
+import { useAuthState } from "../src/providers";
+import { colors } from "../src/theme";
+import { Button } from "../src/components";
 
 export default function IndexRoute() {
   const { ready, userId } = useAuthState();

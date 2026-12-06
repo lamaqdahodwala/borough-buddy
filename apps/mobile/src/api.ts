@@ -8,7 +8,7 @@ import type {
   ProfileInput,
   SocialStyle,
 } from "@boroughbuddy/shared";
-import { apiBaseUrl } from "./auth-client.js";
+import { apiBaseUrl } from "./auth-client";
 
 export interface Resident {
   id: string;

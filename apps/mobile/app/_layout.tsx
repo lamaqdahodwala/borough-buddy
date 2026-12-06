@@ -2,8 +2,8 @@ import { useEffect } from "react";
 import * as Notifications from "expo-notifications";
 import { Stack, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { AppProviders } from "../src/providers.js";
-import { colors } from "../src/theme.js";
+import { AppProviders } from "../src/providers";
+import { colors } from "../src/theme";
 
 function NotificationRoutes() {
   const router = useRouter();
