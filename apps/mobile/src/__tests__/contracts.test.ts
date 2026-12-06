@@ -117,19 +117,21 @@ describe('seed data', () => {
 });
 
 describe('contract rules', () => {
-  it('rejects a completed onboarding profile with missing consent or interests', () => {
+  it('rejects a completed onboarding profile with missing answers', () => {
     const profile = { ...createEmptyProfile('usr_x'), onboardingCompleted: true, firstName: 'Ana' };
     const result = UserProfileSchema.safeParse(profile);
     expect(result.success).toBe(false);
     const paths = result.error?.issues.map((i) => i.path[0]);
     expect(paths).toEqual(
-      expect.arrayContaining([
-        'ageEligible22To35',
-        'area',
-        'interests',
-        'availability',
-        'meetupInviteConsent',
-      ]),
+      expect.arrayContaining(['ageEligible22To35', 'area', 'interests', 'availability']),
+    );
+  });
+
+  it('lets a completed profile pause invitations', () => {
+    const db = createSeedDb(new Date('2026-12-05T19:00:00Z'));
+    const profile = db.residents[DEMO_USER_IDS[0]!]!.profile;
+    expect(UserProfileSchema.safeParse({ ...profile, meetupInviteConsent: false }).success).toBe(
+      true,
     );
   });
 

@@ -193,6 +193,8 @@ export function createMockApi(session: AuthSession): BoroughBuddyApi {
         const resident = requireResident(db, userId);
         const next = UserProfileSchema.safeParse({ ...resident.profile, ...parsedInput.data });
         if (!next.success) throw new ApiError('validation');
+        const completing = !resident.profile.onboardingCompleted && next.data.onboardingCompleted;
+        if (completing && !next.data.meetupInviteConsent) throw new ApiError('validation');
         resident.profile = next.data;
         logger.info('profile.updated', { userId, fields: Object.keys(parsedInput.data).length });
         return next.data;

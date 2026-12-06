@@ -44,6 +44,8 @@ export const colors = {
   danger: palette.red700,
   dangerSoft: palette.red50,
   focus: palette.teal700,
+  /** Dimmed backdrop behind modals. */
+  scrim: 'rgba(43, 37, 31, 0.45)',
 } as const;
 
 export const spacing = {

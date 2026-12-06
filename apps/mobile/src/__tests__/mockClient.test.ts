@@ -159,9 +159,36 @@ describe('profile updates', () => {
     await expect(api.updateProfile({ interests: ['board_games'] })).rejects.toMatchObject({
       code: 'validation',
     });
-    await expect(api.updateProfile({ meetupInviteConsent: false })).rejects.toMatchObject({
-      code: 'validation',
-    });
+  });
+
+  it('lets an onboarded user pause and resume invitations', async () => {
+    const { api } = await signInAs(maya);
+    expect((await api.updateProfile({ meetupInviteConsent: false })).meetupInviteConsent).toBe(
+      false,
+    );
+    expect((await api.getHomeFeed()).matchPoolStatus).toBe('not_enough_nearby');
+    await api.updateProfile({ meetupInviteConsent: true });
+    expect((await api.getHomeFeed()).matchPoolStatus).toBe('ready');
+  });
+
+  it('refuses to finish onboarding without invite consent', async () => {
+    const session = await mockAuthAdapter.verifyEmailCode('new.person@example.com');
+    const api = createMockApi(session);
+    const answers = {
+      firstName: 'Ana',
+      ageEligible22To35: true,
+      area: 'st_marks' as const,
+      interests: ['board_games' as const, 'photography' as const],
+      availability: [{ day: 'sat' as const, block: 'morning' as const }],
+    };
+    await api.updateProfile(answers);
+    await expect(
+      api.updateProfile({ onboardingCompleted: true, meetupInviteConsent: false }),
+    ).rejects.toMatchObject({ code: 'validation' });
+    expect(
+      (await api.updateProfile({ onboardingCompleted: true, meetupInviteConsent: true }))
+        .onboardingCompleted,
+    ).toBe(true);
   });
 });
 

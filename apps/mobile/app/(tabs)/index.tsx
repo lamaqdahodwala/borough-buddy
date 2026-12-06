@@ -55,6 +55,7 @@ export default function HomeScreen() {
   };
 
   const data = feed.data;
+  const invitesPaused = me.data?.meetupInviteConsent === false;
   const ready = data?.matchPoolStatus === 'ready';
   const nothingToShow =
     ready &&
@@ -103,7 +104,17 @@ export default function HomeScreen() {
         />
       ) : null}
 
-      {data?.matchPoolStatus === 'not_enough_nearby' ? (
+      {invitesPaused ? (
+        <EmptyState
+          testID="feed-paused"
+          title="Invitations are paused"
+          message="You turned off meetup invitations, so we won’t invite you to meetups. You can turn them back on in Profile."
+          actionLabel="Go to Profile"
+          onAction={() => router.push(routes.profile)}
+        />
+      ) : null}
+
+      {!invitesPaused && data?.matchPoolStatus === 'not_enough_nearby' ? (
         <EmptyState
           testID="feed-empty"
           title="Not enough people nearby yet"

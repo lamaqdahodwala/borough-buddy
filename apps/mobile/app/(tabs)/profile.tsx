@@ -1,14 +1,25 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { indoorOutdoorLabels, interestLabels, neighborhoodAreaLabels } from '@/api/contracts';
+import { userMessageFor } from '@/api/errors';
 import { useMe } from '@/api/queries';
 import { useAuth } from '@/auth/AuthContext';
-import { AppText, Button, Card, FeaturePlaceholder, Screen } from '@/components';
+import { AppText, Button, ErrorState, LoadingState, Screen, SectionHeader } from '@/components';
+import { DemoAccountSwitcher } from '@/dev/DemoAccountSwitcher';
 import { DemoToolsPanel } from '@/dev/DemoToolsPanel';
+import { InvitationSettings } from '@/profile/InvitationSettings';
+import {
+  AreaSection,
+  AvailabilitySection,
+  EnvironmentSection,
+  GroupSizeSection,
+  InterestsSection,
+  WalkingDistanceSection,
+} from '@/profile/PreferenceSections';
+import { PrivacySummary } from '@/profile/PrivacySummary';
+import { BlockSomeone, DeleteAccount, ReportIssue } from '@/profile/SafetyControls';
 import { spacing } from '@/theme/tokens';
 
-// Phase 4 shell: read-only summary, sign out and demo tools. Editing lands in Phase 5.
 export default function ProfileScreen() {
   const { signOut } = useAuth();
   const me = useMe();
@@ -22,30 +33,48 @@ export default function ProfileScreen() {
           {profile?.firstName || 'Profile'}
         </AppText>
         <AppText variant="caption" tone="muted">
-          Only you can see these details. Your group sees your first name and shared interests.
+          Your preferences are private. Your group sees your first name and shared interests.
         </AppText>
       </View>
 
-      {profile?.area ? (
-        <Card testID="saved-preferences">
-          <AppText variant="bodyStrong">{neighborhoodAreaLabels[profile.area]}</AppText>
-          <AppText variant="caption" tone="muted">
-            {profile.interests.map((i) => interestLabels[i]).join(' · ')}
-          </AppText>
-          <AppText variant="caption" tone="muted">
-            {profile.availability.length} free{' '}
-            {profile.availability.length === 1 ? 'time' : 'times'} a week · groups of{' '}
-            {profile.preferredGroupSize} · up to {profile.maxWalkMinutes} min walk ·{' '}
-            {indoorOutdoorLabels[profile.indoorOutdoor]}
-          </AppText>
-        </Card>
+      {me.isPending ? <LoadingState message="Loading your profile…" /> : null}
+      {me.isError && !profile ? (
+        <ErrorState message={userMessageFor(me.error)} onRetry={() => me.refetch()} />
       ) : null}
 
-      <FeaturePlaceholder
-        title="Profile, settings & safety"
-        owner="Member 1 · Phase 5"
-        description="Edit preferences, privacy summary, block, report and delete account."
-      />
+      {profile ? (
+        <Fragment key={profile.id}>
+          <View style={styles.section}>
+            <SectionHeader
+              title="Your preferences"
+              subtitle="Used to match you with neighbors and pick nearby places and times."
+            />
+            <AreaSection profile={profile} />
+            <InterestsSection profile={profile} />
+            <AvailabilitySection profile={profile} />
+            <GroupSizeSection profile={profile} />
+            <WalkingDistanceSection profile={profile} />
+            <EnvironmentSection profile={profile} />
+          </View>
+
+          <View style={styles.section}>
+            <SectionHeader title="Invitations & notifications" />
+            <InvitationSettings profile={profile} />
+          </View>
+
+          <View style={styles.section}>
+            <SectionHeader title="Privacy" />
+            <PrivacySummary />
+          </View>
+
+          <View style={styles.section}>
+            <SectionHeader title="Safety" />
+            <BlockSomeone />
+            <ReportIssue />
+            <DeleteAccount />
+          </View>
+        </Fragment>
+      ) : null}
 
       <Button
         label="Sign out"
@@ -58,6 +87,7 @@ export default function ProfileScreen() {
         testID="sign-out"
       />
 
+      <DemoAccountSwitcher />
       <DemoToolsPanel showRoutePreviews />
     </Screen>
   );
@@ -66,5 +96,8 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   header: {
     gap: spacing.xxs,
+  },
+  section: {
+    gap: spacing.md,
   },
 });

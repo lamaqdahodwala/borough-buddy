@@ -28,7 +28,7 @@ const EmailFormSchema = z.object({
 type EmailForm = z.infer<typeof EmailFormSchema>;
 
 export default function SignInScreen() {
-  const { mode, startEmailSignIn, verifyEmailCode, signInAsDemo } = useAuth();
+  const { mode, sessionExpired, startEmailSignIn, verifyEmailCode, signInAsDemo } = useAuth();
   const demoAccounts = useDemoAccounts();
   const [codeRequired, setCodeRequired] = useState(false);
   const [pendingDemoId, setPendingDemoId] = useState<string | null>(null);
@@ -75,6 +75,15 @@ export default function SignInScreen() {
           East Village.
         </AppText>
       </View>
+
+      {sessionExpired && !error ? (
+        <Card tone="muted" testID="session-expired">
+          <AppText variant="bodyStrong">You’ve been signed out</AppText>
+          <AppText variant="caption" tone="muted">
+            Your session is no longer valid. Please sign in again.
+          </AppText>
+        </Card>
+      ) : null}
 
       {error ? (
         <AppText tone="danger" accessibilityRole="alert">

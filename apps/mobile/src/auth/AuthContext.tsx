@@ -5,12 +5,14 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
 
 import { authAdapter, createApi, type BoroughBuddyApi } from '@/api/client';
 import type { AuthSession } from '@/api/contracts';
+import { isApiError } from '@/api/errors';
 import { clearAccessToken, readAccessToken, saveAccessToken } from '@/auth/tokenStorage';
 import { logger } from '@/utils/logger';
 
@@ -21,6 +23,8 @@ interface AuthContextValue {
   session: AuthSession | null;
   api: BoroughBuddyApi | null;
   mode: 'mock' | 'remote';
+  /** True after the app signed the user out because the server stopped accepting the session. */
+  sessionExpired: boolean;
   startEmailSignIn: (email: string) => Promise<{ codeRequired: boolean }>;
   verifyEmailCode: (email: string, code?: string) => Promise<void>;
   signInAsDemo: (userId: string) => Promise<void>;
@@ -33,6 +37,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<AuthStatus>('loading');
   const [session, setSession] = useState<AuthSession | null>(null);
+  const [sessionExpired, setSessionExpired] = useState(false);
+  const expiring = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -59,6 +65,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await saveAccessToken(next.accessToken);
       queryClient.clear();
       setSession(next);
+      setSessionExpired(false);
       setStatus('signedIn');
       logger.info('auth.signed_in', { userId: next.userId, mode: authAdapter.mode });
     },
@@ -84,8 +91,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await clearAccessToken();
     queryClient.clear();
     setSession(null);
+    setSessionExpired(false);
     setStatus('signedOut');
   }, [queryClient, session]);
+
+  // A rejected session (e.g. the mock account was removed by "Reset demo data") signs out instead
+  // of leaving every screen stuck on "Please sign in again". Query keys are ['user', userId, …], so
+  // late failures from a previous account can't sign out the current one.
+  useEffect(() => {
+    expiring.current = false;
+    if (!session) return;
+    const expire = () => {
+      if (expiring.current) return;
+      expiring.current = true;
+      logger.warn('auth.session_rejected');
+      void signOut().then(() => setSessionExpired(true));
+    };
+    const unauthorized = (error: unknown) => isApiError(error) && error.code === 'unauthorized';
+    const stopQueries = queryClient.getQueryCache().subscribe((event) => {
+      if (event.type !== 'updated' || event.action.type !== 'error') return;
+      if (event.query.queryKey[1] !== session.userId) return;
+      if (unauthorized(event.action.error)) expire();
+    });
+    const stopMutations = queryClient.getMutationCache().subscribe((event) => {
+      if (event.type !== 'updated' || event.action.type !== 'error') return;
+      if (unauthorized(event.action.error)) expire();
+    });
+    return () => {
+      stopQueries();
+      stopMutations();
+    };
+  }, [queryClient, session, signOut]);
 
   const api = useMemo(() => (session ? createApi(session) : null), [session]);
 
@@ -95,12 +131,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       session,
       api,
       mode: authAdapter.mode,
+      sessionExpired,
       startEmailSignIn: (email) => authAdapter.startEmailSignIn(email),
       verifyEmailCode,
       signInAsDemo,
       signOut,
     }),
-    [status, session, api, verifyEmailCode, signInAsDemo, signOut],
+    [status, session, api, sessionExpired, verifyEmailCode, signInAsDemo, signOut],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

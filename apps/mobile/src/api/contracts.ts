@@ -107,7 +107,11 @@ const UserProfileFields = z.object({
 
 export const MIN_INTERESTS = 2;
 
-/** Self-only: never returned for other users. */
+/**
+ * Self-only: never returned for other users.
+ * `meetupInviteConsent` may be turned off after onboarding (invitations paused), but the backend
+ * must reject the update that first sets `onboardingCompleted: true` unless consent is true.
+ */
 export const UserProfileSchema = UserProfileFields.superRefine((profile, ctx) => {
   if (!profile.onboardingCompleted) return;
   const missing: string[] = [];
@@ -116,7 +120,6 @@ export const UserProfileSchema = UserProfileFields.superRefine((profile, ctx) =>
   if (profile.area === null) missing.push('area');
   if (profile.interests.length < MIN_INTERESTS) missing.push('interests');
   if (profile.availability.length === 0) missing.push('availability');
-  if (!profile.meetupInviteConsent) missing.push('meetupInviteConsent');
   for (const field of missing) {
     ctx.addIssue({
       code: 'custom',
@@ -279,6 +282,15 @@ export const indoorOutdoorLabels: Record<IndoorOutdoorPref, string> = {
   indoor: 'Indoors',
   outdoor: 'Outdoors',
   either: 'Either works',
+};
+
+export const reportCategoryLabels: Record<ReportCategory, string> = {
+  safety_concern: 'Safety concern',
+  harassment: 'Harassment',
+  no_show: 'Someone didn’t show up',
+  venue_problem: 'Problem with a venue',
+  app_bug: 'Something in the app is broken',
+  other: 'Something else',
 };
 
 export const venueTypeLabels: Record<VenueType, string> = {
