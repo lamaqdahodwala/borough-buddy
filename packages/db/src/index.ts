@@ -30,5 +30,10 @@ export const agentDb = drizzle(agentPool, { schema });
 export { schema };
 
 export async function closePools(): Promise<void> {
-  await Promise.all([apiPool.end(), authPool.end(), workerPool.end(), agentPool.end()]);
+  await Promise.all([
+    apiPool.end(),
+    authPool.end(),
+    workerPool.end(),
+    agentPool.end(),
+  ]);
 }

@@ -17,7 +17,10 @@ import {
 } from "drizzle-orm/pg-core";
 import { v7 } from "uuid";
 
-const id = () => uuid("id").primaryKey().$defaultFn(() => v7());
+const id = () =>
+  uuid("id")
+    .primaryKey()
+    .$defaultFn(() => v7());
 const createdAt = () =>
   timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 
@@ -180,7 +183,9 @@ export const facilities = pgTable(
     openHours: jsonb("open_hours").$type<Record<string, unknown>>(),
     accessibility: text("accessibility").array().notNull().default([]),
     rules: text("rules").array().notNull().default([]),
-    permissionConfirmed: boolean("permission_confirmed").notNull().default(false),
+    permissionConfirmed: boolean("permission_confirmed")
+      .notNull()
+      .default(false),
     active: boolean("active").notNull().default(true),
     createdAt: createdAt(),
   },
@@ -245,7 +250,10 @@ export const residentProfiles = pgTable(
     consentVersion: text("consent_version").notNull(),
     householdSizeBand: text("household_size_band"),
     childAgeBands: text("child_age_bands").array().notNull().default([]),
-    accessibilityNeeds: text("accessibility_needs").array().notNull().default([]),
+    accessibilityNeeds: text("accessibility_needs")
+      .array()
+      .notNull()
+      .default([]),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -531,7 +539,10 @@ export const eventFeedback = pgTable(
     createdAt: createdAt(),
   },
   (table) => [
-    uniqueIndex("event_feedback_event_user_idx").on(table.eventId, table.userId),
+    uniqueIndex("event_feedback_event_user_idx").on(
+      table.eventId,
+      table.userId,
+    ),
     index("event_feedback_building_event_idx").on(
       table.buildingId,
       table.eventId,
@@ -544,16 +555,30 @@ export const eventAttendance = pgTable(
   "event_attendance",
   {
     id: id(),
-    buildingId: uuid("building_id").notNull().references(() => buildings.id, { onDelete: "cascade" }),
-    eventId: uuid("event_id").notNull().references(() => events.id, { onDelete: "cascade" }),
-    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    buildingId: uuid("building_id")
+      .notNull()
+      .references(() => buildings.id, { onDelete: "cascade" }),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
     attended: boolean("attended").notNull(),
     createdAt: createdAt(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (table) => [
-    uniqueIndex("event_attendance_event_user_idx").on(table.eventId, table.userId),
-    index("event_attendance_building_event_idx").on(table.buildingId, table.eventId),
+    uniqueIndex("event_attendance_event_user_idx").on(
+      table.eventId,
+      table.userId,
+    ),
+    index("event_attendance_building_event_idx").on(
+      table.buildingId,
+      table.eventId,
+    ),
   ],
 );
 
@@ -561,27 +586,53 @@ export const eventMessages = pgTable(
   "event_messages",
   {
     id: id(),
-    buildingId: uuid("building_id").notNull().references(() => buildings.id, { onDelete: "cascade" }),
-    eventId: uuid("event_id").notNull().references(() => events.id, { onDelete: "cascade" }),
-    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    buildingId: uuid("building_id")
+      .notNull()
+      .references(() => buildings.id, { onDelete: "cascade" }),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
     body: text("body").notNull(),
     createdAt: createdAt(),
   },
-  (table) => [index("event_messages_event_created_idx").on(table.buildingId, table.eventId, table.createdAt)],
+  (table) => [
+    index("event_messages_event_created_idx").on(
+      table.buildingId,
+      table.eventId,
+      table.createdAt,
+    ),
+  ],
 );
 
 export const residentBlocks = pgTable(
   "resident_blocks",
   {
     id: id(),
-    buildingId: uuid("building_id").notNull().references(() => buildings.id, { onDelete: "cascade" }),
-    blockerUserId: uuid("blocker_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-    blockedUserId: uuid("blocked_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    buildingId: uuid("building_id")
+      .notNull()
+      .references(() => buildings.id, { onDelete: "cascade" }),
+    blockerUserId: uuid("blocker_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    blockedUserId: uuid("blocked_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
     createdAt: createdAt(),
   },
   (table) => [
-    uniqueIndex("resident_blocks_pair_idx").on(table.buildingId, table.blockerUserId, table.blockedUserId),
-    index("resident_blocks_target_idx").on(table.buildingId, table.blockedUserId, table.blockerUserId),
+    uniqueIndex("resident_blocks_pair_idx").on(
+      table.buildingId,
+      table.blockerUserId,
+      table.blockedUserId,
+    ),
+    index("resident_blocks_target_idx").on(
+      table.buildingId,
+      table.blockedUserId,
+      table.blockerUserId,
+    ),
   ],
 );
 
@@ -589,15 +640,28 @@ export const residentReports = pgTable(
   "resident_reports",
   {
     id: id(),
-    buildingId: uuid("building_id").notNull().references(() => buildings.id, { onDelete: "cascade" }),
-    eventId: uuid("event_id").notNull().references(() => events.id, { onDelete: "cascade" }),
-    reporterUserId: uuid("reporter_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-    targetUserId: uuid("target_user_id").references(() => users.id, { onDelete: "set null" }),
+    buildingId: uuid("building_id")
+      .notNull()
+      .references(() => buildings.id, { onDelete: "cascade" }),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    reporterUserId: uuid("reporter_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    targetUserId: uuid("target_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
     category: text("category").notNull(),
     details: text("details"),
     createdAt: createdAt(),
   },
-  (table) => [index("resident_reports_building_created_idx").on(table.buildingId, table.createdAt)],
+  (table) => [
+    index("resident_reports_building_created_idx").on(
+      table.buildingId,
+      table.createdAt,
+    ),
+  ],
 );
 
 export const notifications = pgTable(
@@ -701,7 +765,10 @@ export const auditLog = pgTable(
     createdAt: createdAt(),
   },
   (table) => [
-    index("audit_log_building_created_idx").on(table.buildingId, table.createdAt),
+    index("audit_log_building_created_idx").on(
+      table.buildingId,
+      table.createdAt,
+    ),
     index("audit_log_subject_idx").on(table.subjectType, table.subjectId),
   ],
 );

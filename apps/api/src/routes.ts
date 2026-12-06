@@ -2,10 +2,7 @@ import { createHash } from "node:crypto";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { PoolClient } from "pg";
 import { apiPool } from "@boroughbuddy/db";
-import {
-  feedbackInputSchema,
-  profileInputSchema,
-} from "@boroughbuddy/shared";
+import { feedbackInputSchema, profileInputSchema } from "@boroughbuddy/shared";
 import { requireResident, type AuthenticatedRequest } from "./context.js";
 import { v7 } from "uuid";
 import { z } from "zod";
@@ -50,7 +47,11 @@ async function withMember<T>(
     );
     const buildingId = membership.rows[0]?.building_id as string | undefined;
     if (!buildingId) {
-      throw new HttpError(403, "MEMBERSHIP_REQUIRED", "Join your building first.");
+      throw new HttpError(
+        403,
+        "MEMBERSHIP_REQUIRED",
+        "Join your building first.",
+      );
     }
     await client.query("select set_config('app.building_id', $1, true)", [
       buildingId,
@@ -95,7 +96,12 @@ function handleRouteError(reply: FastifyReply, error: unknown) {
     "code" in error &&
     error.code === "P0001"
   ) {
-    return problem(reply, 400, "INVALID_INVITE", "This invite code is not valid.");
+    return problem(
+      reply,
+      400,
+      "INVALID_INVITE",
+      "This invite code is not valid.",
+    );
   }
   throw error;
 }
@@ -196,7 +202,12 @@ export function registerRoutes(app: FastifyInstance): void {
     if (!userId) return;
     const parsed = inviteBody.safeParse(request.body);
     if (!parsed.success) {
-      return problem(reply, 400, "INVALID_REQUEST", "Enter a valid invite code.");
+      return problem(
+        reply,
+        400,
+        "INVALID_REQUEST",
+        "Enter a valid invite code.",
+      );
     }
     try {
       const codeHash = createHash("sha256")
@@ -216,7 +227,11 @@ export function registerRoutes(app: FastifyInstance): void {
           [buildingId],
         );
         if (!building.rows[0]) {
-          throw new HttpError(404, "NOT_FOUND", "This invite is no longer available.");
+          throw new HttpError(
+            404,
+            "NOT_FOUND",
+            "This invite is no longer available.",
+          );
         }
         await client.query(
           "insert into audit_log (id, building_id, actor_type, actor_id, action, subject_type, subject_id, request_id, metadata) values ($1, $2, 'resident', $3, 'membership.joined', 'building', $2, $4, '{}'::jsonb)",
@@ -233,10 +248,20 @@ export function registerRoutes(app: FastifyInstance): void {
         "code" in error &&
         error.code === "P0001"
       ) {
-        return problem(reply, 400, "INVALID_INVITE", "This invite code is not valid.");
+        return problem(
+          reply,
+          400,
+          "INVALID_INVITE",
+          "This invite code is not valid.",
+        );
       }
       request.log.error({ err: error }, "Invite redemption failed");
-      return problem(reply, 500, "INTERNAL_ERROR", "Could not join this community.");
+      return problem(
+        reply,
+        500,
+        "INTERNAL_ERROR",
+        "Could not join this community.",
+      );
     }
   });
 
@@ -244,7 +269,8 @@ export function registerRoutes(app: FastifyInstance): void {
     const userId = await residentId(request as AuthenticatedRequest, reply);
     if (!userId) return;
     const params = buildingParams.safeParse(request.params);
-    if (!params.success) return problem(reply, 404, "NOT_FOUND", "This page could not be found.");
+    if (!params.success)
+      return problem(reply, 404, "NOT_FOUND", "This page could not be found.");
     try {
       const result = await withMember(userId, async (client, buildingId) => {
         await requireBuildingMatch(client, buildingId, params.data.id);
@@ -264,10 +290,13 @@ export function registerRoutes(app: FastifyInstance): void {
     const userId = await residentId(request as AuthenticatedRequest, reply);
     if (!userId) return;
     const params = buildingParams.safeParse(request.params);
-    if (!params.success) return problem(reply, 404, "NOT_FOUND", "This page could not be found.");
-    const query = z.object({ status: z.enum(["upcoming", "past"]).default("upcoming") })
+    if (!params.success)
+      return problem(reply, 404, "NOT_FOUND", "This page could not be found.");
+    const query = z
+      .object({ status: z.enum(["upcoming", "past"]).default("upcoming") })
       .safeParse(request.query);
-    if (!query.success) return problem(reply, 400, "INVALID_REQUEST", "Invalid event filter.");
+    if (!query.success)
+      return problem(reply, 400, "INVALID_REQUEST", "Invalid event filter.");
     try {
       const result = await withMember(userId, async (client, buildingId) => {
         await requireBuildingMatch(client, buildingId, params.data.id);
@@ -275,7 +304,12 @@ export function registerRoutes(app: FastifyInstance): void {
         const upcoming = query.data.status === "upcoming";
         const rows = all.rows.filter((row) =>
           upcoming
-            ? ((row.status === "published") || (row.status === "draft" && ["pending", "accepted"].includes(row.my_invitation as string))) && new Date(row.ends_at).getTime() > Date.now()
+            ? (row.status === "published" ||
+                (row.status === "draft" &&
+                  ["pending", "accepted"].includes(
+                    row.my_invitation as string,
+                  ))) &&
+              new Date(row.ends_at).getTime() > Date.now()
             : ["completed", "cancelled"].includes(row.status as string),
         );
         return rows.map((row) => shapeEvent(row));
@@ -290,12 +324,18 @@ export function registerRoutes(app: FastifyInstance): void {
     const userId = await residentId(request as AuthenticatedRequest, reply);
     if (!userId) return;
     const params = eventParams.safeParse(request.params);
-    if (!params.success) return problem(reply, 404, "NOT_FOUND", "This page could not be found.");
+    if (!params.success)
+      return problem(reply, 404, "NOT_FOUND", "This page could not be found.");
     try {
       const result = await withMember(userId, async (client, buildingId) => {
         const all = await eventRows(client, userId, buildingId);
         const row = all.rows.find((item) => item.id === params.data.id);
-        if (!row) throw new HttpError(404, "NOT_FOUND", "This gathering could not be found.");
+        if (!row)
+          throw new HttpError(
+            404,
+            "NOT_FOUND",
+            "This gathering could not be found.",
+          );
         return shapeEvent(row);
       });
       return reply.send({ data: result });
@@ -309,7 +349,12 @@ export function registerRoutes(app: FastifyInstance): void {
     if (!userId) return;
     const parsed = profileInputSchema.safeParse(request.body);
     if (!parsed.success) {
-      return problem(reply, 400, "INVALID_PROFILE", "Check your profile details and try again.");
+      return problem(
+        reply,
+        400,
+        "INVALID_PROFILE",
+        "Check your profile details and try again.",
+      );
     }
     try {
       await withMember(userId, async (client, buildingId) => {
@@ -359,7 +404,8 @@ export function registerRoutes(app: FastifyInstance): void {
     const userId = await residentId(request as AuthenticatedRequest, reply);
     if (!userId) return;
     const params = eventParams.safeParse(request.params);
-    if (!params.success) return problem(reply, 404, "NOT_FOUND", "This page could not be found.");
+    if (!params.success)
+      return problem(reply, 404, "NOT_FOUND", "This page could not be found.");
     try {
       const result = await withMember(userId, async (client, buildingId) => {
         const event = await client.query(
@@ -368,10 +414,21 @@ export function registerRoutes(app: FastifyInstance): void {
         );
         const row = event.rows[0];
         if (!row || row.status !== "published") {
-          throw new HttpError(404, "NOT_FOUND", "This gathering could not be found.");
+          throw new HttpError(
+            404,
+            "NOT_FOUND",
+            "This gathering could not be found.",
+          );
         }
-        if (new Date(row.starts_at).getTime() - Date.now() <= 48 * 60 * 60 * 1000) {
-          throw new HttpError(409, "RSVP_CLOSED", "RSVPs have closed for this gathering.");
+        if (
+          new Date(row.starts_at).getTime() - Date.now() <=
+          48 * 60 * 60 * 1000
+        ) {
+          throw new HttpError(
+            409,
+            "RSVP_CLOSED",
+            "RSVPs have closed for this gathering.",
+          );
         }
         const current = await client.query(
           "select status from event_rsvps where event_id = $1 and user_id = $2",
@@ -385,9 +442,10 @@ export function registerRoutes(app: FastifyInstance): void {
           "select going_count from public.rsvp_counts($1, $2)",
           [params.data.id, buildingId],
         );
-        const status = Number(counts.rows[0]?.going_count ?? 0) < row.capacity
-          ? "going"
-          : "waitlisted";
+        const status =
+          Number(counts.rows[0]?.going_count ?? 0) < row.capacity
+            ? "going"
+            : "waitlisted";
         await client.query(
           "insert into event_rsvps (id, building_id, event_id, user_id, status) values ($1, $2, $3, $4, $5) on conflict (event_id, user_id) do update set status = excluded.status, updated_at = now()",
           [v7(), buildingId, params.data.id, userId, status],
@@ -408,7 +466,8 @@ export function registerRoutes(app: FastifyInstance): void {
     const userId = await residentId(request as AuthenticatedRequest, reply);
     if (!userId) return;
     const params = eventParams.safeParse(request.params);
-    if (!params.success) return problem(reply, 404, "NOT_FOUND", "This page could not be found.");
+    if (!params.success)
+      return problem(reply, 404, "NOT_FOUND", "This page could not be found.");
     try {
       const result = await withMember(userId, async (client, buildingId) => {
         const cancelled = await client.query(
@@ -416,13 +475,20 @@ export function registerRoutes(app: FastifyInstance): void {
           [params.data.id, userId, buildingId],
         );
         if (!cancelled.rows[0]) {
-          throw new HttpError(404, "NOT_FOUND", "This RSVP could not be found.");
+          throw new HttpError(
+            404,
+            "NOT_FOUND",
+            "This RSVP could not be found.",
+          );
         }
         await client.query(
           "insert into audit_log (id, building_id, actor_type, actor_id, action, subject_type, subject_id, request_id, metadata) values ($1, $2, 'resident', $3, 'event.rsvp_cancelled', 'event', $4, $5, '{}'::jsonb)",
           [v7(), buildingId, userId, params.data.id, request.id],
         );
-        return { cancelled: true, waitlistPromoted: cancelled.rows[0].promoted };
+        return {
+          cancelled: true,
+          waitlistPromoted: cancelled.rows[0].promoted,
+        };
       });
       return reply.send({ data: result });
     } catch (error) {
@@ -434,9 +500,23 @@ export function registerRoutes(app: FastifyInstance): void {
     const userId = await residentId(request as AuthenticatedRequest, reply);
     if (!userId) return;
     const params = eventParams.safeParse(request.params);
-    const body = z.object({ response: z.enum(["accepted", "declined"]) }).safeParse(request.body);
-    if (!params.success) return problem(reply, 404, "NOT_FOUND", "This invitation could not be found.");
-    if (!body.success) return problem(reply, 400, "INVALID_RESPONSE", "Choose whether to accept or decline.");
+    const body = z
+      .object({ response: z.enum(["accepted", "declined"]) })
+      .safeParse(request.body);
+    if (!params.success)
+      return problem(
+        reply,
+        404,
+        "NOT_FOUND",
+        "This invitation could not be found.",
+      );
+    if (!body.success)
+      return problem(
+        reply,
+        400,
+        "INVALID_RESPONSE",
+        "Choose whether to accept or decline.",
+      );
     try {
       const result = await withMember(userId, async (client) => {
         const response = await client.query(
@@ -451,13 +531,30 @@ export function registerRoutes(app: FastifyInstance): void {
         };
       });
       if (result.status === "expired") {
-        return problem(reply, 409, "INVITATION_EXPIRED", "This invitation has expired.");
+        return problem(
+          reply,
+          409,
+          "INVITATION_EXPIRED",
+          "This invitation has expired.",
+        );
       }
       return reply.send({ data: result });
     } catch (error) {
       if (typeof error === "object" && error !== null && "code" in error) {
-        if (error.code === "P0002") return problem(reply, 404, "NOT_FOUND", "This invitation could not be found.");
-        if (error.code === "P0001") return problem(reply, 409, "INVITATION_CLOSED", "This invitation can no longer be changed.");
+        if (error.code === "P0002")
+          return problem(
+            reply,
+            404,
+            "NOT_FOUND",
+            "This invitation could not be found.",
+          );
+        if (error.code === "P0001")
+          return problem(
+            reply,
+            409,
+            "INVITATION_CLOSED",
+            "This invitation can no longer be changed.",
+          );
       }
       return handleRouteError(reply, error);
     }
@@ -467,15 +564,33 @@ export function registerRoutes(app: FastifyInstance): void {
     const userId = await residentId(request as AuthenticatedRequest, reply);
     if (!userId) return;
     const params = eventParams.safeParse(request.params);
-    if (!params.success) return problem(reply, 404, "NOT_FOUND", "This invitation could not be found.");
+    if (!params.success)
+      return problem(
+        reply,
+        404,
+        "NOT_FOUND",
+        "This invitation could not be found.",
+      );
     try {
-      await withMember(userId, (client) => client.query(
-        "select public.withdraw_event_invitation($1)", [params.data.id],
-      ));
+      await withMember(userId, (client) =>
+        client.query("select public.withdraw_event_invitation($1)", [
+          params.data.id,
+        ]),
+      );
       return reply.send({ data: { withdrawn: true } });
     } catch (error) {
-      if (typeof error === "object" && error !== null && "code" in error && error.code === "P0001") {
-        return problem(reply, 409, "INVITATION_CLOSED", "This invitation can no longer be withdrawn.");
+      if (
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        error.code === "P0001"
+      ) {
+        return problem(
+          reply,
+          409,
+          "INVITATION_CLOSED",
+          "This invitation can no longer be withdrawn.",
+        );
       }
       return handleRouteError(reply, error);
     }
@@ -485,12 +600,29 @@ export function registerRoutes(app: FastifyInstance): void {
     const userId = await residentId(request as AuthenticatedRequest, reply);
     if (!userId) return;
     const params = eventParams.safeParse(request.params);
-    if (!params.success) return problem(reply, 404, "NOT_FOUND", "This gathering could not be found.");
+    if (!params.success)
+      return problem(
+        reply,
+        404,
+        "NOT_FOUND",
+        "This gathering could not be found.",
+      );
     try {
       const messages = await withMember(userId, async (client, buildingId) => {
-        const access = await client.query("select public.can_access_event_chat($1, $2) as allowed", [params.data.id, buildingId]);
-        if (!access.rows[0]?.allowed) throw new HttpError(404, "NOT_FOUND", "This group chat could not be found.");
-        const result = await client.query("select * from public.get_event_chat_messages($1)", [params.data.id]);
+        const access = await client.query(
+          "select public.can_access_event_chat($1, $2) as allowed",
+          [params.data.id, buildingId],
+        );
+        if (!access.rows[0]?.allowed)
+          throw new HttpError(
+            404,
+            "NOT_FOUND",
+            "This group chat could not be found.",
+          );
+        const result = await client.query(
+          "select * from public.get_event_chat_messages($1)",
+          [params.data.id],
+        );
         return result.rows.reverse().map((row) => ({
           id: row.message_id,
           senderId: row.sender_id,
@@ -511,17 +643,42 @@ export function registerRoutes(app: FastifyInstance): void {
     if (!userId) return;
     const params = eventParams.safeParse(request.params);
     const parsed = eventMessageBody.safeParse(request.body);
-    if (!params.success) return problem(reply, 404, "NOT_FOUND", "This gathering could not be found.");
-    if (!parsed.success) return problem(reply, 400, "INVALID_MESSAGE", "Messages must be between 1 and 500 characters.");
+    if (!params.success)
+      return problem(
+        reply,
+        404,
+        "NOT_FOUND",
+        "This gathering could not be found.",
+      );
+    if (!parsed.success)
+      return problem(
+        reply,
+        400,
+        "INVALID_MESSAGE",
+        "Messages must be between 1 and 500 characters.",
+      );
     try {
       const messageId = await withMember(userId, async (client) => {
-        const result = await client.query("select public.send_event_chat_message($1, $2) as id", [params.data.id, parsed.data.body]);
+        const result = await client.query(
+          "select public.send_event_chat_message($1, $2) as id",
+          [params.data.id, parsed.data.body],
+        );
         return result.rows[0]?.id;
       });
       return reply.code(201).send({ data: { id: messageId } });
     } catch (error) {
-      if (typeof error === "object" && error !== null && "code" in error && error.code === "P0002") {
-        return problem(reply, 404, "NOT_FOUND", "This group chat could not be found.");
+      if (
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        error.code === "P0002"
+      ) {
+        return problem(
+          reply,
+          404,
+          "NOT_FOUND",
+          "This group chat could not be found.",
+        );
       }
       return handleRouteError(reply, error);
     }
@@ -532,50 +689,108 @@ export function registerRoutes(app: FastifyInstance): void {
     if (!userId) return;
     const params = eventParams.safeParse(request.params);
     const parsed = eventReportBody.safeParse(request.body);
-    if (!params.success) return problem(reply, 404, "NOT_FOUND", "This gathering could not be found.");
-    if (!parsed.success) return problem(reply, 400, "INVALID_REPORT", "Choose a report reason and try again.");
+    if (!params.success)
+      return problem(
+        reply,
+        404,
+        "NOT_FOUND",
+        "This gathering could not be found.",
+      );
+    if (!parsed.success)
+      return problem(
+        reply,
+        400,
+        "INVALID_REPORT",
+        "Choose a report reason and try again.",
+      );
     try {
       const reportId = await withMember(userId, async (client) => {
         const result = await client.query(
           "select public.report_event_participant($1, $2, $3, $4) as id",
-          [params.data.id, parsed.data.targetUserId ?? null, parsed.data.category, parsed.data.details ?? null],
+          [
+            params.data.id,
+            parsed.data.targetUserId ?? null,
+            parsed.data.category,
+            parsed.data.details ?? null,
+          ],
         );
         return result.rows[0]?.id;
       });
       return reply.code(201).send({ data: { submitted: true, id: reportId } });
     } catch (error) {
-      if (typeof error === "object" && error !== null && "code" in error && error.code === "P0002") {
-        return problem(reply, 404, "NOT_FOUND", "This participant could not be found.");
+      if (
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        error.code === "P0002"
+      ) {
+        return problem(
+          reply,
+          404,
+          "NOT_FOUND",
+          "This participant could not be found.",
+        );
       }
       return handleRouteError(reply, error);
     }
   });
 
-  app.post("/api/events/:id/participants/:userId/block", async (request, reply) => {
-    const userId = await residentId(request as AuthenticatedRequest, reply);
-    if (!userId) return;
-    const params = z.object({ id: z.string().uuid(), userId: z.string().uuid() }).safeParse(request.params);
-    if (!params.success) return problem(reply, 404, "NOT_FOUND", "This participant could not be found.");
-    try {
-      await withMember(userId, (client) => client.query(
-        "select public.block_event_participant($1, $2)", [params.data.id, params.data.userId],
-      ));
-      return reply.code(201).send({ data: { blocked: true } });
-    } catch (error) {
-      if (typeof error === "object" && error !== null && "code" in error && error.code === "P0002") {
-        return problem(reply, 404, "NOT_FOUND", "This participant could not be found.");
+  app.post(
+    "/api/events/:id/participants/:userId/block",
+    async (request, reply) => {
+      const userId = await residentId(request as AuthenticatedRequest, reply);
+      if (!userId) return;
+      const params = z
+        .object({ id: z.string().uuid(), userId: z.string().uuid() })
+        .safeParse(request.params);
+      if (!params.success)
+        return problem(
+          reply,
+          404,
+          "NOT_FOUND",
+          "This participant could not be found.",
+        );
+      try {
+        await withMember(userId, (client) =>
+          client.query("select public.block_event_participant($1, $2)", [
+            params.data.id,
+            params.data.userId,
+          ]),
+        );
+        return reply.code(201).send({ data: { blocked: true } });
+      } catch (error) {
+        if (
+          typeof error === "object" &&
+          error !== null &&
+          "code" in error &&
+          error.code === "P0002"
+        ) {
+          return problem(
+            reply,
+            404,
+            "NOT_FOUND",
+            "This participant could not be found.",
+          );
+        }
+        return handleRouteError(reply, error);
       }
-      return handleRouteError(reply, error);
-    }
-  });
+    },
+  );
 
   app.post("/api/events/:id/feedback", async (request, reply) => {
     const userId = await residentId(request as AuthenticatedRequest, reply);
     if (!userId) return;
     const params = eventParams.safeParse(request.params);
-    if (!params.success) return problem(reply, 404, "NOT_FOUND", "This page could not be found.");
+    if (!params.success)
+      return problem(reply, 404, "NOT_FOUND", "This page could not be found.");
     const parsed = feedbackInputSchema.safeParse(request.body);
-    if (!parsed.success) return problem(reply, 400, "INVALID_FEEDBACK", "Check your feedback and try again.");
+    if (!parsed.success)
+      return problem(
+        reply,
+        400,
+        "INVALID_FEEDBACK",
+        "Check your feedback and try again.",
+      );
     try {
       await withMember(userId, async (client, buildingId) => {
         const event = await client.query(
@@ -583,15 +798,27 @@ export function registerRoutes(app: FastifyInstance): void {
           [params.data.id, buildingId],
         );
         const row = event.rows[0];
-        if (!row || row.status !== "completed" || new Date(row.ends_at).getTime() > Date.now()) {
-          throw new HttpError(409, "FEEDBACK_NOT_READY", "Feedback opens after the gathering ends.");
+        if (
+          !row ||
+          row.status !== "completed" ||
+          new Date(row.ends_at).getTime() > Date.now()
+        ) {
+          throw new HttpError(
+            409,
+            "FEEDBACK_NOT_READY",
+            "Feedback opens after the gathering ends.",
+          );
         }
         const rsvp = await client.query(
           "select status from event_rsvps where event_id = $1 and user_id = $2",
           [params.data.id, userId],
         );
         if (rsvp.rows[0]?.status !== "going") {
-          throw new HttpError(403, "ATTENDANCE_REQUIRED", "Only attendees can leave feedback.");
+          throw new HttpError(
+            403,
+            "ATTENDANCE_REQUIRED",
+            "Only attendees can leave feedback.",
+          );
         }
         await client.query(
           "insert into event_attendance (id, building_id, event_id, user_id, attended) values ($1, $2, $3, $4, $5) on conflict (event_id, user_id) do update set attended = excluded.attended, updated_at = now()",
@@ -600,10 +827,22 @@ export function registerRoutes(app: FastifyInstance): void {
         if (parsed.data.attended) {
           await client.query(
             "insert into event_feedback (id, building_id, event_id, user_id, enjoyment, felt_safe, would_meet_again, comment) values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (event_id, user_id) do update set enjoyment = excluded.enjoyment, felt_safe = excluded.felt_safe, would_meet_again = excluded.would_meet_again, comment = excluded.comment",
-            [v7(), buildingId, params.data.id, userId, parsed.data.enjoyment, parsed.data.feltSafe, parsed.data.wouldMeetAgain, parsed.data.comment ?? null],
+            [
+              v7(),
+              buildingId,
+              params.data.id,
+              userId,
+              parsed.data.enjoyment,
+              parsed.data.feltSafe,
+              parsed.data.wouldMeetAgain,
+              parsed.data.comment ?? null,
+            ],
           );
         } else {
-          await client.query("delete from event_feedback where event_id = $1 and user_id = $2", [params.data.id, userId]);
+          await client.query(
+            "delete from event_feedback where event_id = $1 and user_id = $2",
+            [params.data.id, userId],
+          );
         }
         await client.query(
           "insert into audit_log (id, building_id, actor_type, actor_id, action, subject_type, subject_id, request_id, metadata) values ($1, $2, 'resident', $3, 'event.feedback_submitted', 'event', $4, $5, '{}'::jsonb)",
@@ -620,21 +859,24 @@ export function registerRoutes(app: FastifyInstance): void {
     const userId = await residentId(request as AuthenticatedRequest, reply);
     if (!userId) return;
     try {
-      const notifications = await withMember(userId, async (client, buildingId) => {
-        const result = await client.query(
-          "select id, type, title, body, event_id, created_at, read_at from notifications where building_id = $1 and user_id = $2 order by created_at desc limit 50",
-          [buildingId, userId],
-        );
-        return result.rows.map((row) => ({
-          id: row.id,
-          type: row.type,
-          title: row.title,
-          body: row.body,
-          eventId: row.event_id,
-          createdAt: new Date(row.created_at).toISOString(),
-          readAt: row.read_at ? new Date(row.read_at).toISOString() : null,
-        }));
-      });
+      const notifications = await withMember(
+        userId,
+        async (client, buildingId) => {
+          const result = await client.query(
+            "select id, type, title, body, event_id, created_at, read_at from notifications where building_id = $1 and user_id = $2 order by created_at desc limit 50",
+            [buildingId, userId],
+          );
+          return result.rows.map((row) => ({
+            id: row.id,
+            type: row.type,
+            title: row.title,
+            body: row.body,
+            eventId: row.event_id,
+            createdAt: new Date(row.created_at).toISOString(),
+            readAt: row.read_at ? new Date(row.read_at).toISOString() : null,
+          }));
+        },
+      );
       return reply.send({ data: notifications });
     } catch (error) {
       return handleRouteError(reply, error);
@@ -645,7 +887,13 @@ export function registerRoutes(app: FastifyInstance): void {
     const userId = await residentId(request as AuthenticatedRequest, reply);
     if (!userId) return;
     const params = notificationParams.safeParse(request.params);
-    if (!params.success) return problem(reply, 404, "NOT_FOUND", "This notification could not be found.");
+    if (!params.success)
+      return problem(
+        reply,
+        404,
+        "NOT_FOUND",
+        "This notification could not be found.",
+      );
     try {
       const changed = await withMember(userId, async (client, buildingId) => {
         const result = await client.query(
@@ -654,7 +902,13 @@ export function registerRoutes(app: FastifyInstance): void {
         );
         return result.rows.length > 0;
       });
-      if (!changed) return problem(reply, 404, "NOT_FOUND", "This notification could not be found.");
+      if (!changed)
+        return problem(
+          reply,
+          404,
+          "NOT_FOUND",
+          "This notification could not be found.",
+        );
       return reply.send({ data: { read: true } });
     } catch (error) {
       return handleRouteError(reply, error);
@@ -665,8 +919,16 @@ export function registerRoutes(app: FastifyInstance): void {
     const userId = await residentId(request as AuthenticatedRequest, reply);
     if (!userId) return;
     const parsed = pushBody.safeParse(request.body);
-    if (!parsed.success || !parsed.data.token.startsWith("ExponentPushToken[")) {
-      return problem(reply, 400, "INVALID_PUSH_TOKEN", "This device token is not valid.");
+    if (
+      !parsed.success ||
+      !parsed.data.token.startsWith("ExponentPushToken[")
+    ) {
+      return problem(
+        reply,
+        400,
+        "INVALID_PUSH_TOKEN",
+        "This device token is not valid.",
+      );
     }
     try {
       await withMember(userId, async (client, buildingId) => {
@@ -684,8 +946,16 @@ export function registerRoutes(app: FastifyInstance): void {
   app.delete("/api/me/push-tokens", async (request, reply) => {
     const userId = await residentId(request as AuthenticatedRequest, reply);
     if (!userId) return;
-    const parsed = z.object({ token: z.string().min(20).max(255) }).safeParse(request.body);
-    if (!parsed.success) return problem(reply, 400, "INVALID_PUSH_TOKEN", "This device token is not valid.");
+    const parsed = z
+      .object({ token: z.string().min(20).max(255) })
+      .safeParse(request.body);
+    if (!parsed.success)
+      return problem(
+        reply,
+        400,
+        "INVALID_PUSH_TOKEN",
+        "This device token is not valid.",
+      );
     try {
       await withMember(userId, async (client, buildingId) => {
         await client.query(

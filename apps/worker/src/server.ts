@@ -12,9 +12,6 @@ export async function startWorker() {
     connectionString,
     schema: "pgboss",
     max: 10,
-    retryLimit: 3,
-    retryDelay: 10,
-    retryBackoff: true,
   });
 
   boss.on("error", (error) => {

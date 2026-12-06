@@ -51,15 +51,7 @@ const interestOptions = [
   "movies",
   "crafts",
 ] as const;
-const weekdays = [
-  "Sun",
-  "Mon",
-  "Tue",
-  "Wed",
-  "Thu",
-  "Fri",
-  "Sat",
-] as const;
+const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 const socialStyles = [
   ["easygoing", "Easygoing"],
   ["thoughtful", "Thoughtful"],
@@ -132,14 +124,13 @@ export default function OnboardingScreen() {
     const existing = current.some((window) => window.weekday === weekday);
     const updated = existing
       ? current.filter((window) => window.weekday !== weekday)
-      : [
-          ...current,
-          { weekday, startMinute: 600, endMinute: 1200 },
-        ];
+      : [...current, { weekday, startMinute: 600, endMinute: 1200 }];
     form.setValue("availability", updated, { shouldValidate: true });
   };
 
-  const toggleAccessibility = (need: z.infer<typeof accessibilityNeedSchema>) => {
+  const toggleAccessibility = (
+    need: z.infer<typeof accessibilityNeedSchema>,
+  ) => {
     const current = accessibilityNeeds ?? [];
     form.setValue(
       "accessibilityNeeds",
@@ -193,13 +184,15 @@ export default function OnboardingScreen() {
       <Eyebrow>Make it feel like your neighborhood</Eyebrow>
       <Title>Let’s find your people nearby.</Title>
       <Body>
-        Tell us what you enjoy and when you’re free. We’ll use that to suggest small public meetups.
+        Tell us what you enjoy and when you’re free. We’ll use that to suggest
+        small public meetups.
       </Body>
 
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Your building invite</Text>
         <Text style={styles.helper}>
-          Use the private code shared with residents. Your apartment number is never requested.
+          Use the private code shared with residents. Your apartment number is
+          never requested.
         </Text>
         <TextInput
           autoCapitalize="characters"
@@ -231,7 +224,9 @@ export default function OnboardingScreen() {
           )}
         />
         {form.formState.errors.firstName?.message && (
-          <Text style={styles.errorText}>{form.formState.errors.firstName.message}</Text>
+          <Text style={styles.errorText}>
+            {form.formState.errors.firstName.message}
+          </Text>
         )}
       </View>
 
@@ -240,7 +235,9 @@ export default function OnboardingScreen() {
           <Text style={styles.sectionTitle}>Things you enjoy</Text>
           <Text style={styles.counter}>{interests?.length ?? 0}/8</Text>
         </View>
-        <Text style={styles.helper}>Pick at least two. We only use shared totals for planning.</Text>
+        <Text style={styles.helper}>
+          Pick at least two. We only use shared totals for planning.
+        </Text>
         <View style={styles.chipWrap}>
           {interestOptions.map((interest) => (
             <Tag
@@ -253,22 +250,29 @@ export default function OnboardingScreen() {
           ))}
         </View>
         {form.formState.errors.interests?.message && (
-          <Text style={styles.errorText}>{form.formState.errors.interests.message}</Text>
+          <Text style={styles.errorText}>
+            {form.formState.errors.interests.message}
+          </Text>
         )}
       </View>
 
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Accessibility that helps you join in</Text>
+        <Text style={styles.sectionTitle}>
+          Accessibility that helps you join in
+        </Text>
         <Text style={styles.helper}>
-          This stays private. The planner only gets a group count when at least three neighbors share a need.
+          This stays private. The planner only gets a group count when at least
+          three neighbors share a need.
         </Text>
         <View style={styles.chipWrap}>
-          {([
-            ["step-free", "Step-free access"],
-            ["low-sensory", "Quieter setting"],
-            ["hearing-support", "Hearing support"],
-            ["nearby-restroom", "Nearby restroom"],
-          ] as const).map(([need, label]) => (
+          {(
+            [
+              ["step-free", "Step-free access"],
+              ["low-sensory", "Quieter setting"],
+              ["hearing-support", "Hearing support"],
+              ["nearby-restroom", "Nearby restroom"],
+            ] as const
+          ).map(([need, label]) => (
             <Tag
               key={need}
               selected={accessibilityNeeds?.includes(need)}
@@ -282,10 +286,14 @@ export default function OnboardingScreen() {
 
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>When are you usually free?</Text>
-        <Text style={styles.helper}>Choose the days that tend to work for you.</Text>
+        <Text style={styles.helper}>
+          Choose the days that tend to work for you.
+        </Text>
         <View style={styles.weekRow}>
           {weekdays.map((day, weekday) => {
-            const selected = availability?.some((window) => window.weekday === weekday);
+            const selected = availability?.some(
+              (window) => window.weekday === weekday,
+            );
             return (
               <Tag
                 key={day}
@@ -307,7 +315,11 @@ export default function OnboardingScreen() {
           render={({ field: { onChange, value } }) => (
             <View style={styles.styleGrid}>
               {socialStyles.map(([key, label]) => (
-                <Tag key={key} selected={value === key} onPress={() => onChange(key)}>
+                <Tag
+                  key={key}
+                  selected={value === key}
+                  onPress={() => onChange(key)}
+                >
                   {label}
                 </Tag>
               ))}
@@ -318,11 +330,21 @@ export default function OnboardingScreen() {
 
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Comfortable meetup size</Text>
-        <Text style={styles.helper}>We use the group median to set a reasonable RSVP cap.</Text>
+        <Text style={styles.helper}>
+          We use the group median to set a reasonable RSVP cap.
+        </Text>
         <View style={styles.chipWrap}>
           {[4, 6, 8, 10, 12, 15].map((size) => (
-            <Tag key={size} selected={maxGroupSize === size}
-              onPress={() => form.setValue("maxGroupSize", size, { shouldDirty: true, shouldValidate: true })}>
+            <Tag
+              key={size}
+              selected={maxGroupSize === size}
+              onPress={() =>
+                form.setValue("maxGroupSize", size, {
+                  shouldDirty: true,
+                  shouldValidate: true,
+                })
+              }
+            >
               Up to {size}
             </Tag>
           ))}
@@ -330,11 +352,21 @@ export default function OnboardingScreen() {
       </View>
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Comfortable walking time</Text>
-        <Text style={styles.helper}>Nearby venues must fit every opted-in neighbor’s range.</Text>
+        <Text style={styles.helper}>
+          Nearby venues must fit every opted-in neighbor’s range.
+        </Text>
         <View style={styles.chipWrap}>
           {[5, 10, 15, 20, 30].map((minutes) => (
-            <Tag key={minutes} selected={maxWalkMinutes === minutes}
-              onPress={() => form.setValue("maxWalkMinutes", minutes, { shouldDirty: true, shouldValidate: true })}>
+            <Tag
+              key={minutes}
+              selected={maxWalkMinutes === minutes}
+              onPress={() =>
+                form.setValue("maxWalkMinutes", minutes, {
+                  shouldDirty: true,
+                  shouldValidate: true,
+                })
+              }
+            >
               {minutes} min
             </Tag>
           ))}
@@ -343,9 +375,12 @@ export default function OnboardingScreen() {
 
       <View style={styles.settingCard}>
         <View style={styles.settingCopy}>
-          <Text style={styles.settingTitle}>Include me in meetup suggestions</Text>
+          <Text style={styles.settingTitle}>
+            Include me in meetup suggestions
+          </Text>
           <Text style={styles.helper}>
-            You can change this any time. The coordinator sees group totals, not your name or email.
+            You can change this any time. The coordinator sees group totals, not
+            your name or email.
           </Text>
         </View>
         <Controller
@@ -366,7 +401,8 @@ export default function OnboardingScreen() {
         <View style={styles.privacyNote}>
           <LockKeyhole color={colors.green} size={17} />
           <Text style={styles.privacyText}>
-            Your exact home location and personal profile never go to the event planner.
+            Your exact home location and personal profile never go to the event
+            planner.
           </Text>
         </View>
       )}
@@ -377,8 +413,12 @@ export default function OnboardingScreen() {
         onPress={() => setAdultConfirmed((current) => !current)}
         style={styles.adultRow}
       >
-        <View style={[styles.checkbox, adultConfirmed && styles.checkboxSelected]}>
-          {adultConfirmed && <Check color={colors.white} size={14} strokeWidth={3} />}
+        <View
+          style={[styles.checkbox, adultConfirmed && styles.checkboxSelected]}
+        >
+          {adultConfirmed && (
+            <Check color={colors.white} size={14} strokeWidth={3} />
+          )}
         </View>
         <Text style={styles.adultText}>I confirm I’m 18 or older.</Text>
       </Pressable>
@@ -396,11 +436,32 @@ export default function OnboardingScreen() {
 
 const styles = StyleSheet.create({
   progressRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  progressTrack: { height: 5, backgroundColor: "#E1E9E3", borderRadius: 5, flex: 1 },
-  progressFill: { width: "42%", height: 5, borderRadius: 5, backgroundColor: colors.green },
+  progressTrack: {
+    height: 5,
+    backgroundColor: "#E1E9E3",
+    borderRadius: 5,
+    flex: 1,
+  },
+  progressFill: {
+    width: "42%",
+    height: 5,
+    borderRadius: 5,
+    backgroundColor: colors.green,
+  },
   progressLabel: { color: colors.muted, fontSize: 11, fontWeight: "700" },
-  section: { gap: 9, backgroundColor: colors.white, borderRadius: 20, padding: 16, borderWidth: 1, borderColor: colors.line },
-  sectionTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  section: {
+    gap: 9,
+    backgroundColor: colors.white,
+    borderRadius: 20,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  sectionTop: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
   sectionTitle: { color: colors.ink, fontSize: 16, fontWeight: "700" },
   helper: { color: colors.muted, fontSize: 12, lineHeight: 18 },
   counter: { color: colors.green, fontSize: 12, fontWeight: "700" },
@@ -437,10 +498,32 @@ const styles = StyleSheet.create({
     padding: 13,
     borderRadius: 15,
   },
-  privacyText: { color: colors.greenDark, fontSize: 12, lineHeight: 18, flex: 1 },
-  adultRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 4 },
-  checkbox: { width: 21, height: 21, borderRadius: 7, borderWidth: 1.5, borderColor: "#B8C6BF", backgroundColor: colors.white, alignItems: "center", justifyContent: "center" },
-  checkboxSelected: { backgroundColor: colors.green, borderColor: colors.green },
+  privacyText: {
+    color: colors.greenDark,
+    fontSize: 12,
+    lineHeight: 18,
+    flex: 1,
+  },
+  adultRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 4,
+  },
+  checkbox: {
+    width: 21,
+    height: 21,
+    borderRadius: 7,
+    borderWidth: 1.5,
+    borderColor: "#B8C6BF",
+    backgroundColor: colors.white,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  checkboxSelected: {
+    backgroundColor: colors.green,
+    borderColor: colors.green,
+  },
   adultText: { color: colors.ink, fontSize: 13, fontWeight: "600" },
   errorText: { color: colors.danger, fontSize: 12 },
   footer: { alignItems: "center", paddingBottom: spacing.md },

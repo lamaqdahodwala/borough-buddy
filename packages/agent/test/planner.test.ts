@@ -1,9 +1,21 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { CuratedPlace, Interest, ResidentContext } from "@boroughbuddy/shared";
+import type {
+  CuratedPlace,
+  Interest,
+  ResidentContext,
+} from "@boroughbuddy/shared";
 import { planEvent } from "../src/index.ts";
 
-const allWeekdays = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+const allWeekdays = [
+  "sunday",
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+];
 const venue: CuratedPlace = {
   id: "venue-1",
   name: "Verified community garden",
@@ -12,7 +24,9 @@ const venue: CuratedPlace = {
   neighborhood: "East Village",
   verified: true,
   publicAccess: true,
-  openHours: Object.fromEntries(allWeekdays.map((day) => [day, { open: "09:00", close: "18:00" }])),
+  openHours: Object.fromEntries(
+    allWeekdays.map((day) => [day, { open: "09:00", close: "18:00" }]),
+  ),
   permissionConfirmed: true,
   capacity: 8,
   costCents: 0,
@@ -26,7 +40,15 @@ function context(overrides: Partial<ResidentContext> = {}): ResidentContext {
     timezone: "America/New_York",
     eligibleResidentCount: 4,
     interestCounts: new Map<Interest, number>([["coffee", 4]]),
-    availabilityCounts: new Map([[0, 4], [1, 4], [2, 4], [3, 4], [4, 4], [5, 4], [6, 4]]),
+    availabilityCounts: new Map([
+      [0, 4],
+      [1, 4],
+      [2, 4],
+      [3, 4],
+      [4, 4],
+      [5, 4],
+      [6, 4],
+    ]),
     accessibilityNeeds: new Map(),
     groupSizePreference: 4,
     facilities: [],
@@ -65,7 +87,10 @@ describe("deterministic event planning", () => {
     const first = planEvent(context(), now);
     const second = planEvent(context(), now);
     assert.equal(first.inputHash, second.inputHash);
-    assert.equal(first.proposal?.startsAt.toISOString(), second.proposal?.startsAt.toISOString());
+    assert.equal(
+      first.proposal?.startsAt.toISOString(),
+      second.proposal?.startsAt.toISOString(),
+    );
     assert.equal(first.proposal?.place.id, second.proposal?.place.id);
   });
 

@@ -28,7 +28,9 @@ export default function IndexRoute() {
     }
     return (
       <View style={styles.loading}>
-        <Text style={styles.errorTitle}>We couldn’t reach your neighborhood.</Text>
+        <Text style={styles.errorTitle}>
+          We couldn’t reach your neighborhood.
+        </Text>
         <Text style={styles.errorBody}>
           Check that the Borough Buddy API is running and try again.
         </Text>
@@ -51,6 +53,16 @@ const styles = StyleSheet.create({
     gap: 14,
     padding: 32,
   },
-  errorTitle: { color: colors.ink, fontSize: 19, fontWeight: "700", textAlign: "center" },
-  errorBody: { color: colors.muted, fontSize: 14, lineHeight: 21, textAlign: "center" },
+  errorTitle: {
+    color: colors.ink,
+    fontSize: 19,
+    fontWeight: "700",
+    textAlign: "center",
+  },
+  errorBody: {
+    color: colors.muted,
+    fontSize: 14,
+    lineHeight: 21,
+    textAlign: "center",
+  },
 });

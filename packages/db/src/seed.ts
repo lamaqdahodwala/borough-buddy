@@ -15,8 +15,12 @@ try {
     [v7(), ntaCode, name],
   );
   console.info("Pilot area " + name + " (" + ntaCode + ") is ready.");
-  console.info("No residents, buildings, venues, or events are fabricated by this seed.");
-  console.info("Use the operator script to add a real pilot building and invite code.");
+  console.info(
+    "No residents, buildings, venues, or events are fabricated by this seed.",
+  );
+  console.info(
+    "Use the operator script to add a real pilot building and invite code.",
+  );
 } finally {
   await pool.end();
 }

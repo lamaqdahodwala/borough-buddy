@@ -6,7 +6,11 @@ import { z } from "zod";
 
 const connectionString = process.env.MIGRATIONS_DATABASE_URL;
 if (!connectionString) throw new Error("MIGRATIONS_DATABASE_URL is required");
-const pool = new Pool({ connectionString, max: 1, application_name: "borough-buddy-operator" });
+const pool = new Pool({
+  connectionString,
+  max: 1,
+  application_name: "borough-buddy-operator",
+});
 const [command, ...args] = process.argv.slice(2);
 const weekdays = new Set([
   "sunday",
@@ -19,21 +23,27 @@ const weekdays = new Set([
 ]);
 const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const openHoursSchema = z
-  .record(
-    z.string(),
-    z.object({ open: timeSchema, close: timeSchema }),
-  )
+  .record(z.string(), z.object({ open: timeSchema, close: timeSchema }))
   .superRefine((value, context) => {
     const entries = Object.entries(value);
     if (entries.length === 0) {
-      context.addIssue({ code: "custom", message: "Add at least one day of opening hours" });
+      context.addIssue({
+        code: "custom",
+        message: "Add at least one day of opening hours",
+      });
     }
     for (const [day, hours] of entries) {
       if (!weekdays.has(day)) {
-        context.addIssue({ code: "custom", message: "Use lowercase weekday names" });
+        context.addIssue({
+          code: "custom",
+          message: "Use lowercase weekday names",
+        });
       }
       if (hours.open >= hours.close) {
-        context.addIssue({ code: "custom", message: "Opening must be before closing" });
+        context.addIssue({
+          code: "custom",
+          message: "Opening must be before closing",
+        });
       }
     }
   });
@@ -52,7 +62,10 @@ function numberArg(index: number, label: string): number {
 
 function csv(value: string | undefined): string[] {
   return value
-    ? value.split(",").map((part) => part.trim()).filter(Boolean)
+    ? value
+        .split(",")
+        .map((part) => part.trim())
+        .filter(Boolean)
     : [];
 }
 
@@ -66,7 +79,14 @@ async function audit(
 ): Promise<void> {
   await client.query(
     "insert into audit_log (id, building_id, actor_type, action, subject_type, subject_id, metadata) values ($1, $2, 'operator', $3, $4, $5, $6::jsonb)",
-    [v7(), buildingId, action, subjectType, subjectId, JSON.stringify(metadata)],
+    [
+      v7(),
+      buildingId,
+      action,
+      subjectType,
+      subjectId,
+      JSON.stringify(metadata),
+    ],
   );
 }
 
@@ -94,10 +114,14 @@ async function createBuilding(): Promise<void> {
       [ntaCode, longitude, latitude],
     );
     if (!area.rows[0]) {
-      throw new Error("Pilot area boundary is required; load it with area:boundary first");
+      throw new Error(
+        "Pilot area boundary is required; load it with area:boundary first",
+      );
     }
     if (!area.rows[0].contains_building) {
-      throw new Error("Building coordinates must be inside the loaded pilot boundary");
+      throw new Error(
+        "Building coordinates must be inside the loaded pilot boundary",
+      );
     }
     await client.query(
       "insert into buildings (id, pilot_area_id, name, timezone, latitude, longitude) values ($1, $2, $3, $4, $5, $6)",
@@ -109,13 +133,15 @@ async function createBuilding(): Promise<void> {
     );
     await client.query(
       "insert into invite_codes (id, building_id, code_hash, max_uses) values ($1, $2, $3, 100)",
-      [
-        v7(),
-        buildingId,
-        createHash("sha256").update(inviteCode).digest("hex"),
-      ],
+      [v7(), buildingId, createHash("sha256").update(inviteCode).digest("hex")],
     );
-    await audit(client, buildingId, "operator.building_created", "building", buildingId);
+    await audit(
+      client,
+      buildingId,
+      "operator.building_created",
+      "building",
+      buildingId,
+    );
     await client.query("commit");
     console.info("Building created: " + buildingId);
     console.info("Invite code (copy once): " + inviteCode);
@@ -131,8 +157,14 @@ async function updateAreaBoundary(): Promise<void> {
   const ntaCode = required(0, "NTA code");
   const geoJsonText = required(1, "GeoJSON geometry");
   const geometry = JSON.parse(geoJsonText) as unknown;
-  if (typeof geometry !== "object" || geometry === null || Array.isArray(geometry)) {
-    throw new Error("Provide one GeoJSON Polygon or MultiPolygon geometry object");
+  if (
+    typeof geometry !== "object" ||
+    geometry === null ||
+    Array.isArray(geometry)
+  ) {
+    throw new Error(
+      "Provide one GeoJSON Polygon or MultiPolygon geometry object",
+    );
   }
   const geo = geometry as { type?: unknown; coordinates?: unknown };
   if (!["Polygon", "MultiPolygon"].includes(String(geo.type))) {
@@ -146,19 +178,30 @@ async function updateAreaBoundary(): Promise<void> {
       [JSON.stringify(geometry)],
     );
     if (!validation.rows[0]?.valid || !validation.rows[0]?.in_range) {
-      throw new Error("Boundary must be a valid Polygon or MultiPolygon in longitude/latitude coordinates");
+      throw new Error(
+        "Boundary must be a valid Polygon or MultiPolygon in longitude/latitude coordinates",
+      );
     }
     const result = await client.query(
       "update pilot_areas set boundary_geojson = $2::jsonb where nta_code = $1 returning id",
       [ntaCode, JSON.stringify(geometry)],
     );
     if (!result.rows[0]) throw new Error("Pilot area was not found");
-    await audit(client, null, "operator.pilot_boundary_updated", "pilot_area", String(result.rows[0].id), {
-      ntaCode,
-      geometryType: geo.type,
-    });
+    await audit(
+      client,
+      null,
+      "operator.pilot_boundary_updated",
+      "pilot_area",
+      String(result.rows[0].id),
+      {
+        ntaCode,
+        geometryType: geo.type,
+      },
+    );
     await client.query("commit");
-    console.info("Pilot boundary updated. Venue recommendations will be limited to this public boundary.");
+    console.info(
+      "Pilot boundary updated. Venue recommendations will be limited to this public boundary.",
+    );
   } catch (error) {
     await client.query("rollback");
     throw error;
@@ -179,7 +222,9 @@ async function addAmenityCandidate(): Promise<void> {
   const hoursInput = JSON.parse(required(8, "weekly hours JSON")) as unknown;
   const hoursResult = openHoursSchema.safeParse(hoursInput);
   if (!hoursResult.success) {
-    throw new Error("Weekly hours must use lowercase weekdays with valid open/close times");
+    throw new Error(
+      "Weekly hours must use lowercase weekdays with valid open/close times",
+    );
   }
   const hours = hoursResult.data;
   const capacity = Number(args[9] ?? 0) || null;
@@ -203,7 +248,9 @@ async function addAmenityCandidate(): Promise<void> {
       [buildingId, longitude, latitude],
     );
     if (!insideBoundary.rows[0]?.inside) {
-      throw new Error("Venue coordinates must be inside the building’s loaded pilot boundary");
+      throw new Error(
+        "Venue coordinates must be inside the building’s loaded pilot boundary",
+      );
     }
     await client.query(
       "insert into amenities (id, building_id, source, source_id, name, category, neighborhood, latitude, longitude, public_access, open_hours, capacity, cost_cents, accessibility, restrictions, address, verification_status) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13, $14, $15, $16, 'unverified')",
@@ -226,9 +273,16 @@ async function addAmenityCandidate(): Promise<void> {
         address,
       ],
     );
-    await audit(client, buildingId, "operator.amenity_candidate_added", "amenity", amenityId, {
-      source,
-    });
+    await audit(
+      client,
+      buildingId,
+      "operator.amenity_candidate_added",
+      "amenity",
+      amenityId,
+      {
+        source,
+      },
+    );
     await client.query("commit");
     console.info("Unverified venue candidate added: " + amenityId);
   } catch (error) {
@@ -250,7 +304,9 @@ async function verifyAmenity(): Promise<void> {
       [amenityId, verifiedBy],
     );
     if (!result.rows[0]) {
-      throw new Error("Venue needs a public address, free access, no restrictions, and checked opening hours before verification");
+      throw new Error(
+        "Venue needs a public address, free access, no restrictions, and checked opening hours before verification",
+      );
     }
     await audit(
       client,
@@ -280,9 +336,14 @@ async function addFacility(): Promise<void> {
   const hoursInput = JSON.parse(required(3, "weekly hours JSON")) as unknown;
   const hoursResult = openHoursSchema.safeParse(hoursInput);
   if (!hoursResult.success) {
-    throw new Error("Weekly hours must use lowercase weekdays with valid open/close times");
+    throw new Error(
+      "Weekly hours must use lowercase weekdays with valid open/close times",
+    );
   }
-  const permissionConfirmed = required(4, "permission confirmation").toLowerCase();
+  const permissionConfirmed = required(
+    4,
+    "permission confirmation",
+  ).toLowerCase();
   if (!["true", "false"].includes(permissionConfirmed)) {
     throw new Error("Permission confirmation must be true or false");
   }
@@ -294,7 +355,16 @@ async function addFacility(): Promise<void> {
     await client.query("begin");
     await client.query(
       "insert into facilities (id, building_id, name, capacity, open_hours, permission_confirmed, accessibility, rules) values ($1, $2, $3, $4, $5::jsonb, $6, $7, $8)",
-      [id, buildingId, name, capacity, JSON.stringify(hoursResult.data), permissionConfirmed === "true", accessibility, rules],
+      [
+        id,
+        buildingId,
+        name,
+        capacity,
+        JSON.stringify(hoursResult.data),
+        permissionConfirmed === "true",
+        accessibility,
+        rules,
+      ],
     );
     await audit(client, buildingId, "operator.facility_added", "facility", id);
     await client.query("commit");
@@ -325,7 +395,11 @@ async function setAgentEnabled(enabled: boolean): Promise<void> {
       buildingId,
     );
     await client.query("commit");
-    console.info(enabled ? "Agent enabled for this building." : "Agent paused for this building.");
+    console.info(
+      enabled
+        ? "Agent enabled for this building."
+        : "Agent paused for this building.",
+    );
   } catch (error) {
     await client.query("rollback");
     throw error;
@@ -350,9 +424,16 @@ async function cancelEvent(): Promise<void> {
       "insert into notifications (id, building_id, user_id, event_id, type, title, body, dedupe_key) select gen_random_uuid(), r.building_id, r.user_id, r.event_id, 'cancellation', 'Gathering cancelled', 'This gathering has been cancelled. Open Borough Buddy for details.', 'cancelled:' || r.event_id::text || ':' || r.user_id::text from event_rsvps r where r.building_id = $1 and r.event_id = $2 and r.status in ('going', 'waitlisted') on conflict (dedupe_key) do nothing",
       [buildingId, eventId],
     );
-    await audit(client, buildingId, "operator.event_cancelled", "event", eventId, {
-      reasonCode: "operator_cancelled",
-    });
+    await audit(
+      client,
+      buildingId,
+      "operator.event_cancelled",
+      "event",
+      eventId,
+      {
+        reasonCode: "operator_cancelled",
+      },
+    );
     await client.query("commit");
     console.info("Gathering cancelled and participants notified.");
   } catch (error) {
@@ -372,9 +453,16 @@ async function listResidentReports(): Promise<void> {
       "select id, event_id, reporter_user_id, target_user_id, category, details, created_at from resident_reports where building_id = $1 order by created_at desc limit 100",
       [buildingId],
     );
-    await audit(client, buildingId, "operator.resident_reports_listed", "building", buildingId, {
-      reportCount: result.rows.length,
-    });
+    await audit(
+      client,
+      buildingId,
+      "operator.resident_reports_listed",
+      "building",
+      buildingId,
+      {
+        reportCount: result.rows.length,
+      },
+    );
     await client.query("commit");
     console.info(JSON.stringify(result.rows, null, 2));
   } catch (error) {

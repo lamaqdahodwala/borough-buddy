@@ -84,10 +84,7 @@ export function Button({
       ) : (
         <>
           <Text
-            style={[
-              styles.buttonText,
-              secondary && styles.buttonTextSecondary,
-            ]}
+            style={[styles.buttonText, secondary && styles.buttonTextSecondary]}
           >
             {children}
           </Text>
@@ -153,20 +150,22 @@ export function EventCard({
   onPress: () => void;
 }) {
   const available = Math.max(event.capacity - event.goingCount, 0);
-  const badge = event.myInvitation === "pending"
-    ? "INVITED"
-    : event.status === "draft"
-      ? "WAITING"
+  const badge =
+    event.myInvitation === "pending"
+      ? "INVITED"
+      : event.status === "draft"
+        ? "WAITING"
+        : event.status === "published"
+          ? "FREE"
+          : event.status === "cancelled"
+            ? "CANCELLED"
+            : "PAST";
+  const attendanceLabel =
+    event.status === "draft"
+      ? `${event.minParticipants} yes responses needed to confirm`
       : event.status === "published"
-    ? "FREE"
-    : event.status === "cancelled"
-      ? "CANCELLED"
-      : "PAST";
-  const attendanceLabel = event.status === "draft"
-    ? `${event.minParticipants} yes responses needed to confirm`
-    : event.status === "published"
-    ? `${event.goingCount} going${available > 0 ? " · " + available + " spots" : " · at capacity"}`
-    : `${event.goingCount} RSVP${event.goingCount === 1 ? "" : "s"}`;
+        ? `${event.goingCount} going${available > 0 ? " · " + available + " spots" : " · at capacity"}`
+        : `${event.goingCount} RSVP${event.goingCount === 1 ? "" : "s"}`;
   return (
     <Pressable
       accessibilityRole="button"
@@ -178,7 +177,14 @@ export function EventCard({
           <CalendarDays color={colors.green} size={20} strokeWidth={2} />
         </View>
         <View style={styles.freePill}>
-          <Text style={[styles.freeText, event.status === "cancelled" && styles.cancelledText]}>{badge}</Text>
+          <Text
+            style={[
+              styles.freeText,
+              event.status === "cancelled" && styles.cancelledText,
+            ]}
+          >
+            {badge}
+          </Text>
         </View>
       </View>
       <Text style={styles.eventTitle}>{event.title}</Text>
@@ -187,7 +193,9 @@ export function EventCard({
       </Text>
       <View style={styles.eventMeta}>
         <CalendarDays color={colors.muted} size={15} />
-        <Text style={styles.metaText}>{dateLabel(event.startsAt, event.timezone)}</Text>
+        <Text style={styles.metaText}>
+          {dateLabel(event.startsAt, event.timezone)}
+        </Text>
       </View>
       <View style={styles.eventMeta}>
         <MapPin color={colors.muted} size={15} />
@@ -198,9 +206,7 @@ export function EventCard({
       <View style={styles.eventFooter}>
         <View style={styles.attendance}>
           <Users color={colors.green} size={15} />
-          <Text style={styles.attendanceText}>
-            {attendanceLabel}
-          </Text>
+          <Text style={styles.attendanceText}>{attendanceLabel}</Text>
         </View>
         <ArrowRight color={colors.green} size={18} />
       </View>

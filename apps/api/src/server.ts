@@ -75,13 +75,26 @@ registerRoutes(app);
 
 app.setErrorHandler((error, request, reply) => {
   request.log.error({ err: error }, "Request failed");
-  const status = error.statusCode && error.statusCode < 500 ? error.statusCode : 500;
-  return reply.code(status).type("application/problem+json").send({
-    type: "about:blank",
-    title: status === 500 ? "Something went wrong" : "Request could not be completed",
-    status,
-    code: status === 500 ? "INTERNAL_ERROR" : "REQUEST_ERROR",
-  });
+  const statusCode =
+    typeof error === "object" &&
+    error !== null &&
+    "statusCode" in error &&
+    typeof error.statusCode === "number"
+      ? error.statusCode
+      : undefined;
+  const status = statusCode && statusCode < 500 ? statusCode : 500;
+  return reply
+    .code(status)
+    .type("application/problem+json")
+    .send({
+      type: "about:blank",
+      title:
+        status === 500
+          ? "Something went wrong"
+          : "Request could not be completed",
+      status,
+      code: status === 500 ? "INTERNAL_ERROR" : "REQUEST_ERROR",
+    });
 });
 
 try {

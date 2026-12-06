@@ -1,8 +1,11 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
-  QueryClient,
-  QueryClientProvider,
-} from "@tanstack/react-query";
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
 import type { PropsWithChildren } from "react";
 import { authClient } from "./auth-client.js";
 

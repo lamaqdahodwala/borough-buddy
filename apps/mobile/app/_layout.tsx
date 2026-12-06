@@ -10,7 +10,11 @@ function NotificationRoutes() {
   const response = Notifications.useLastNotificationResponse();
 
   useEffect(() => {
-    if (!response || response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
+    if (
+      !response ||
+      response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER
+    )
+      return;
     const eventId = response.notification.request.content.data?.eventId;
     if (typeof eventId === "string") {
       router.push({ pathname: "/events/[id]", params: { id: eventId } });

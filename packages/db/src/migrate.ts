@@ -30,7 +30,10 @@ try {
         [name],
       );
       if (prior.rowCount) continue;
-      const migration = await readFile(new URL(`../drizzle/${name}`, import.meta.url), "utf8");
+      const migration = await readFile(
+        new URL(`../drizzle/${name}`, import.meta.url),
+        "utf8",
+      );
       await client.query("begin");
       try {
         await client.query(migration);

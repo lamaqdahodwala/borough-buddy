@@ -8,7 +8,12 @@ import { createHash } from "node:crypto";
 
 const activityCatalog: Record<
   Interest,
-  { category: string; title: string; description: string; durationMinutes: number }
+  {
+    category: string;
+    title: string;
+    description: string;
+    durationMinutes: number;
+  }
 > = {
   coffee: {
     category: "coffee-walk",
@@ -178,9 +183,7 @@ function slotIsOpen(
   const closesAt = toMinute(hours.close);
   if (opensAt === null || closesAt === null) return false;
   return (
-    startMinute >= opensAt &&
-    endMinute <= closesAt &&
-    endMinute > startMinute
+    startMinute >= opensAt && endMinute <= closesAt && endMinute > startMinute
   );
 }
 
@@ -189,10 +192,15 @@ function chooseInterest(context: ResidentContext): Interest | null {
     .filter(([, count]) => count >= context.minimumGroupSize)
     .sort((a, b) => b[1] - a[1]);
   const repeatInterests = new Set(context.repeatInterests);
-  const repeatCandidate = candidates.find(([interest]) => repeatInterests.has(interest));
+  const repeatCandidate = candidates.find(([interest]) =>
+    repeatInterests.has(interest),
+  );
   if (repeatCandidate) return repeatCandidate[0];
   for (const [interest] of candidates) {
-    if ((context.recentCategoryCounts.get(activityCatalog[interest].category) ?? 0) === 0) {
+    if (
+      (context.recentCategoryCounts.get(activityCatalog[interest].category) ??
+        0) === 0
+    ) {
       return interest;
     }
   }
@@ -216,7 +224,8 @@ function choosePlace(
         place.publicAccess &&
         place.distanceMeters <= context.radiusMeters &&
         place.costCents === 0 &&
-        (place.capacity === null || place.capacity >= context.minimumGroupSize) &&
+        (place.capacity === null ||
+          place.capacity >= context.minimumGroupSize) &&
         place.restrictions.length === 0,
     )
     .sort((a, b) => a.distanceMeters - b.distanceMeters);
@@ -224,10 +233,15 @@ function choosePlace(
     for (let daysAhead = 5; daysAhead <= 28; daysAhead += 1) {
       const date = new Date(now.getTime() + daysAhead * 86_400_000);
       const day = localDayIndex(date, context.timezone);
-      if ((context.availabilityCounts.get(day) ?? 0) < context.minimumGroupSize) {
+      if (
+        (context.availabilityCounts.get(day) ?? 0) < context.minimumGroupSize
+      ) {
         continue;
       }
-      for (const [hour, minute] of [[10, 0], [16, 30]] as const) {
+      for (const [hour, minute] of [
+        [10, 0],
+        [16, 30],
+      ] as const) {
         const startsAt = localDateTime(date, context.timezone, hour, minute);
         const endsAt = new Date(startsAt.getTime() + durationMinutes * 60_000);
         const local = localParts(startsAt, context.timezone);
@@ -279,7 +293,10 @@ export function validateProposal(
       break;
     }
   }
-  if (proposal.place.costCents !== 0 || proposal.place.restrictions.length > 0) {
+  if (
+    proposal.place.costCents !== 0 ||
+    proposal.place.restrictions.length > 0
+  ) {
     reasons.push("venue_restrictions");
   }
   if (
@@ -289,7 +306,14 @@ export function validateProposal(
   ) {
     reasons.push("moderation_flag");
   }
-  if (!slotIsOpen(proposal.place, proposal.startsAt, proposal.endsAt, context.timezone)) {
+  if (
+    !slotIsOpen(
+      proposal.place,
+      proposal.startsAt,
+      proposal.endsAt,
+      context.timezone,
+    )
+  ) {
     reasons.push("venue_closed");
   }
   if (context.activeEventCount >= context.maximumActiveEvents) {
@@ -301,33 +325,55 @@ export function validateProposal(
 export function planEvent(
   context: ResidentContext,
   now = new Date(),
-): { proposal: EventProposal | null; reasonCodes: string[]; inputHash: string } {
+): {
+  proposal: EventProposal | null;
+  reasonCodes: string[];
+  inputHash: string;
+} {
   const aggregate = JSON.stringify({
     buildingId: context.buildingId,
     eligibleResidentCount: context.eligibleResidentCount,
     interestCounts: Array.from(context.interestCounts.entries()).sort(),
     availabilityCounts: Array.from(context.availabilityCounts.entries()).sort(),
-    recentCategoryCounts: Array.from(context.recentCategoryCounts.entries()).sort(),
+    recentCategoryCounts: Array.from(
+      context.recentCategoryCounts.entries(),
+    ).sort(),
     repeatInterests: [...context.repeatInterests].sort(),
   });
   const inputHash = createHash("sha256").update(aggregate).digest("hex");
   if (context.eligibleResidentCount < context.minimumGroupSize) {
-    return { proposal: null, reasonCodes: ["not_enough_opted_in_residents"], inputHash };
+    return {
+      proposal: null,
+      reasonCodes: ["not_enough_opted_in_residents"],
+      inputHash,
+    };
   }
   if (context.groupSizePreference < context.minimumGroupSize) {
-    return { proposal: null, reasonCodes: ["group_size_preference_below_minimum"], inputHash };
+    return {
+      proposal: null,
+      reasonCodes: ["group_size_preference_below_minimum"],
+      inputHash,
+    };
   }
   if (context.activeEventCount >= context.maximumActiveEvents) {
     return { proposal: null, reasonCodes: ["active_event_limit"], inputHash };
   }
   const interest = chooseInterest(context);
   if (!interest) {
-    return { proposal: null, reasonCodes: ["no_shared_interest_cohort"], inputHash };
+    return {
+      proposal: null,
+      reasonCodes: ["no_shared_interest_cohort"],
+      inputHash,
+    };
   }
   const activity = activityCatalog[interest];
   const placement = choosePlace(context, now, activity.durationMinutes);
   if (!placement) {
-    return { proposal: null, reasonCodes: ["no_verified_open_public_venue"], inputHash };
+    return {
+      proposal: null,
+      reasonCodes: ["no_verified_open_public_venue"],
+      inputHash,
+    };
   }
   const capacity = Math.min(
     6,

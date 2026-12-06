@@ -31,13 +31,12 @@ function toContext(value: JsonObject): ResidentContext {
     buildingId: String(value.buildingId),
     timezone: String(value.timezone),
     eligibleResidentCount: Number(value.eligibleResidentCount ?? 0),
-    interestCounts: asCountMap(
-      value.interestCounts,
-      (key) => key as Interest,
-    ),
+    interestCounts: asCountMap(value.interestCounts, (key) => key as Interest),
     availabilityCounts: asCountMap(value.availabilityCounts, Number),
     accessibilityNeeds: asCountMap(value.accessibilityCounts, String),
-    groupSizePreference: Number(value.groupSizePreference ?? value.maximumGroupSize ?? 8),
+    groupSizePreference: Number(
+      value.groupSizePreference ?? value.maximumGroupSize ?? 8,
+    ),
     facilities: places.filter((place) => place.kind === "facility"),
     amenities: places.filter((place) => place.kind === "amenity"),
     recentCategoryCounts: asCountMap(value.recentCategoryCounts, String),
@@ -53,11 +52,15 @@ function toContext(value: JsonObject): ResidentContext {
 }
 
 function weekKey(date: Date): string {
-  const value = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  const value = new Date(
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()),
+  );
   const day = value.getUTCDay() || 7;
   value.setUTCDate(value.getUTCDate() + 4 - day);
   const yearStart = new Date(Date.UTC(value.getUTCFullYear(), 0, 1));
-  const week = Math.ceil(((value.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7);
+  const week = Math.ceil(
+    ((value.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7,
+  );
   return value.getUTCFullYear() + "-W" + String(week).padStart(2, "0");
 }
 
@@ -79,7 +82,8 @@ export async function coordinateBuilding(
       "select public.get_agent_context($1) as context",
       [buildingId],
     );
-    const rawContext = contextResult.rows[0]?.context as JsonObject | null | undefined;
+    const rawContext = contextResult.rows[0]?.context as
+      JsonObject | null | undefined;
     if (!rawContext) {
       await client.query("commit");
       return null;
@@ -131,9 +135,13 @@ export async function coordinateBuilding(
       minParticipants: result.proposal.minParticipants,
       costCents: 0,
       amenityId:
-        result.proposal.place.kind === "amenity" ? result.proposal.place.id : null,
+        result.proposal.place.kind === "amenity"
+          ? result.proposal.place.id
+          : null,
       facilityId:
-        result.proposal.place.kind === "facility" ? result.proposal.place.id : null,
+        result.proposal.place.kind === "facility"
+          ? result.proposal.place.id
+          : null,
     };
     const event = await client.query(
       "select public.prepare_agent_event($1::jsonb) as event_id",
@@ -187,7 +195,10 @@ export async function runLifecycleJobs(): Promise<void> {
     "select id, timezone from public.worker_buildings order by id",
   );
   for (const building of buildings.rows) {
-    await processBuildingLifecycle(String(building.id), String(building.timezone));
+    await processBuildingLifecycle(
+      String(building.id),
+      String(building.timezone),
+    );
   }
 }
 
@@ -398,7 +409,10 @@ async function deliverPendingPushes(
           );
         }
       }
-      if (tickets.length === 0 || tickets.some((ticket) => ticket.status === "ok")) {
+      if (
+        tickets.length === 0 ||
+        tickets.some((ticket) => ticket.status === "ok")
+      ) {
         await client.query(
           "update notifications set sent_at = now() where id = $1",
           [notification.id],
@@ -412,7 +426,9 @@ async function deliverPendingPushes(
 
 export async function requestManualAgentRun(buildingId: string): Promise<void> {
   if (process.env.NODE_ENV === "production") {
-    throw new Error("Manual coordinator runs are available only outside production");
+    throw new Error(
+      "Manual coordinator runs are available only outside production",
+    );
   }
   const id = zodUuid.safeParse(buildingId);
   if (!id.success) throw new Error("A valid building UUID is required");
@@ -421,7 +437,9 @@ export async function requestManualAgentRun(buildingId: string): Promise<void> {
     [buildingId],
   );
   if (exists.rowCount === 0) {
-    throw new Error("Enable the building agent and global agent flag before running it");
+    throw new Error(
+      "Enable the building agent and global agent flag before running it",
+    );
   }
   await coordinateBuilding(buildingId);
 }

@@ -1,7 +1,7 @@
 # Borough Buddy acceptance report
 
-**CI run:** [Run 62](https://github.com/lamaqdahodwala/borough-buddy/actions/runs/47584743236)  
-**Commit:** `9f515c49a2811b0a4b72204457b93dcb3b3a4ea5`  
+**CI run:** [Run 64](https://github.com/lamaqdahodwala/borough-buddy/actions/runs/47584888329)
+**Commit:** `940d2513db780979e67423192f85a30ebe71f340`
 **Result:** Passed
 
 ## Automated journey
