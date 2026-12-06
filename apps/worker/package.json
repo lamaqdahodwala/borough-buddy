@@ -1,0 +1,31 @@
+{
+  "name": "@boroughbuddy/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "DOTENV_CONFIG_PATH=../../.env tsx watch src/server.ts",
+    "start": "DOTENV_CONFIG_PATH=../../.env tsx src/server.ts",
+    "run-once": "DOTENV_CONFIG_PATH=../../.env tsx src/run-once.ts",
+    "test": "tsx --test test/*.test.ts",
+    "lint": "prettier --check src",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@boroughbuddy/agent": "workspace:*",
+    "@boroughbuddy/db": "workspace:*",
+    "@boroughbuddy/shared": "workspace:*",
+    "pg-boss": "^12.41.0",
+    "pg": "^8.23.1",
+    "uuid": "^14.0.3",
+    "zod": "^4.6.7",
+    "dotenv": "^17.2.3"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "@types/pg": "^8.15.6",
+    "prettier": "^3.6.2",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.3"
+  }
+}

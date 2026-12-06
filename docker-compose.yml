@@ -1,0 +1,25 @@
+services:
+  postgres:
+    image: postgis/postgis:16-3.5
+    platform: linux/amd64
+    environment:
+      POSTGRES_DB: borough_buddy
+      POSTGRES_USER: borough
+      POSTGRES_PASSWORD: ${BOROUGH_POSTGRES_PASSWORD:-borough}
+    ports:
+      - "127.0.0.1:${BOROUGH_POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - borough-buddy-postgres:/var/lib/postgresql/data
+      - ./packages/db/docker-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U borough -d borough_buddy"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+  mailpit:
+    image: axllent/mailpit:v1.29
+    ports:
+      - "127.0.0.1:${BOROUGH_SMTP_PORT:-1025}:1025"
+      - "127.0.0.1:${BOROUGH_MAIL_PORT:-8025}:8025"
+volumes:
+  borough-buddy-postgres:

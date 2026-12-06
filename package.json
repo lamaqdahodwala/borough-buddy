@@ -1,0 +1,32 @@
+{
+  "name": "borough-buddy",
+  "private": true,
+  "packageManager": "pnpm@11.25.0",
+  "engines": {
+    "node": ">=22.13 <26"
+  },
+  "scripts": {
+    "dev": "turbo run dev --parallel",
+    "dev:api": "pnpm --filter @boroughbuddy/api dev",
+    "dev:worker": "pnpm --filter @boroughbuddy/worker dev",
+    "dev:mobile": "pnpm --filter @boroughbuddy/mobile start",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "pnpm --filter @boroughbuddy/agent test && pnpm --filter @boroughbuddy/worker test",
+    "db:generate": "pnpm --filter @boroughbuddy/db db:generate",
+    "db:migrate": "pnpm --filter @boroughbuddy/db db:migrate",
+    "db:seed": "pnpm --filter @boroughbuddy/db db:seed",
+    "demo:start": "node scripts/demo.mjs start",
+    "demo:stop": "node scripts/demo.mjs stop",
+    "demo:setup": "pnpm --filter @boroughbuddy/db demo:setup",
+    "ops": "pnpm --filter @boroughbuddy/db ops",
+    "agent:run": "pnpm --filter @boroughbuddy/worker run-once"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "prettier": "^3.6.2",
+    "turbo": "^2.6.1",
+    "typescript": "^5.9.3",
+    "tsx": "^4.20.6"
+  }
+}

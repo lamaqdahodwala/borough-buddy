@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "codex/**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    services:
+      mailpit:
+        image: axllent/mailpit:v1.29
+        ports:
+          - 1025:1025
+          - 8025:8025
+      postgres:
+        image: postgis/postgis:16-3.5
+        env:
+          POSTGRES_DB: borough_buddy
+          POSTGRES_USER: borough
+          POSTGRES_PASSWORD: borough
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U borough -d borough_buddy"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      MIGRATIONS_DATABASE_URL: postgres://borough:borough@localhost:5432/borough_buddy
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:migrate
+      - run: pnpm --filter @boroughbuddy/db exec tsx --test test/resident-acceptance.test.ts
+      - run: pnpm --filter @boroughbuddy/api exec tsx --test test/event-privacy.test.ts
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test

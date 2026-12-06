@@ -1,0 +1,10 @@
+packages:
+  - apps/*
+  - packages/*
+minimumReleaseAgeExclude:
+  - "@hookform/resolvers@7.0.12"
+  - "@tanstack/query-core@5.108.5"
+  - "@tanstack/react-query@5.108.5"
+  - "lucide-react-native@1.88.0"
+allowBuilds:
+  esbuild: true
