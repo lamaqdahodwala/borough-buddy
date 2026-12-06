@@ -29,6 +29,20 @@ Each person first reports the current implementation, confirmed gaps, impacted c
 5. **Deterministic planner and venue policy** — Own `packages/agent` activity catalog, pure matching/scheduling/policy logic, accessibility aggregate handling, category cooldown/repeat-interest logic, and planner tests. Ensure planning needs at least four opted-in adults, schedules 5–30 days out, respects capacity and venue rules, and never handles PII/raw amenity payloads. Keep the planner deterministic and independent of network, filesystem, arbitrary SQL, and notification access. No external feed integration.
 6. **Resident event experience, communication, and end-to-end integration** — Own event detail/invitations/RSVP/waitlist, confirmed-event group messaging, report/block, private attendance/feedback, in-app notifications, push registration/delivery behavior, and end-to-end acceptance coverage. Coordinate ownership of `apps/mobile` event detail with Person 1. Ensure cancellation updates work regardless of push, quiet hours and push rate limits are enforced, and blocks affect future cohorts.
 
+### Work packages and evidence
+
+**1. Resident app and Mac demo.** Own the repeatable demo startup and stop commands, the dedicated local database and Mailpit, and the two synthetic account paths. Run a clean installation and restart. Capture actual rendered browser evidence for welcome, OTP, invite join, profile, feed, event detail, and sign-out. Cover expired codes, invalid invites, errors, and empty states. Native device hooks run only on supported platforms.
+
+**2. API and authorization.** Document the route matrix by resident state: logged out, incomplete profile, member, cross-building user, invited resident, going participant, and blocked resident. Exercise actual OTP, concurrent invite use, profile consent updates, membership, error responses, private reads, and application logs. Verify that profile-required capabilities reject direct requests until adult attestation is recorded.
+
+**3. Database and pilot.** Own forward migrations and RLS verification using the actual API, auth, worker, and planner roles. Exercise a clean database and a migration from an existing database. Have Person 2 review API authorization and Person 4 review lifecycle operations. Verify operator audit records for data changes, cancellation, pausing, and reports. Deliver a separate live pilot readiness record with owner, evidence, and unresolved dependency beside each item.
+
+**4. Codex Pro coordinator.** Document the aggregate input contract and database write path. Test building-local ISO week boundaries, DST, global and building flags independently, competing or duplicate jobs, policy skips, and transient infrastructure errors. Prove a draft with four to six eligible invitees remains private before quorum. Demonstrate venue expiry and pause during acceptance, cohort revalidation at confirmation, cutoff cancellation, reminder, completion, feedback request, and fresh repeat invitations. Run lifecycle operations twice and under overlap to detect duplicate notices. Capture safe planner run and audit evidence.
+
+**5. Planner policy.** Deliver a policy-to-test matrix for activity, availability, hours, lead time, radius, accessibility, cost, capacity, category limits, active event cap, and repeat eligibility. Cover ties and changes in aggregate ordering, DST and date boundaries, unavailable place and cohort, and the difference between application and database policy. Test with an injected clock and synthetic context.
+
+**6. Resident event and delivery experience.** Verify accept, decline, withdraw, confirmation, cancel, content access, and stale screen recovery. Exercise concurrent final-seat RSVPs, FIFO promotion, idempotent cancellation, chat visibility, reports, blocks, attendance and feedback eligibility, and in-app notices. Simulate quiet hours, the rolling push limit, cancellation priority, missing or invalid device tokens, and provider failures. Person 6 integrates the release and records actual engineering acceptance. Person 3 provides evidence of device push against the configured pilot.
+
 ### Shared rules
 
 - Put shared request/response schemas and types in `packages/shared`; get agreement before changing cross-package contracts.
@@ -57,6 +71,14 @@ Person 3 is accountable for collecting these inputs from the building contact an
 - Provision the deployment environment and restricted database credentials. Configure production email delivery and verify OTP delivery. Store credentials in the deployment secret store.
 - Set up the Expo EAS project and build credentials, configure the project ID, and verify push delivery on a physical device.
 - Keep pilot planning disabled until the data and deployment checks pass. Record readiness in the handoff without including secrets.
+
+### Release sequence and ownership
+
+1. Person 6 records the branch SHA, current results, known gaps, and the exact scope of each check.
+2. Person 3 integrates migrations. Person 2 owns shared contracts and API wire behavior. Person 4 integrates worker orchestration with Person 5’s planner and Person 6’s notification delivery.
+3. Run the synthetic journey from a clean database and browser. Test OTP and onboarding, an actionable invitation, four acceptances, confirmed gathering and venue, RSVP and chat, completion, feedback, and a fresh follow-up. Independently test the two-building privacy, FIFO and concurrency, and cancellation paths.
+4. Run lint, typecheck, planner and worker tests, API venue privacy, and database resident acceptance. Record CI on the final PR SHA and verify the app in a real browser. Update the editable plan, PDF, README, and acceptance report.
+5. Person 3 verifies operational access, data review, secrets, backups, production OTP, and actual device push. Keep both pilot planning switches disabled until the pilot owner accepts the readiness record.
 
 ### Completion gates
 

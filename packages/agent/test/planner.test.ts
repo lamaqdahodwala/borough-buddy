@@ -94,6 +94,52 @@ describe("deterministic event planning", () => {
     assert.equal(first.proposal?.place.id, second.proposal?.place.id);
   });
 
+  it("breaks ties consistently when equal interests and venues arrive in a different order", () => {
+    const other = { ...venue, id: "venue-2" };
+    const first = planEvent(
+      context({
+        interestCounts: new Map([
+          ["coffee", 4],
+          ["walking", 4],
+        ]),
+        amenities: [other, venue],
+      }),
+      now,
+    );
+    const second = planEvent(
+      context({
+        interestCounts: new Map([
+          ["walking", 4],
+          ["coffee", 4],
+        ]),
+        amenities: [venue, other],
+      }),
+      now,
+    );
+    assert.ok(first.proposal);
+    assert.deepEqual(first, second);
+  });
+
+  it("skips planning at the active event cap", () => {
+    const result = planEvent(context({ activeEventCount: 4 }), now);
+    assert.deepEqual(result.reasonCodes, ["active_event_limit"]);
+  });
+
+  it("skips closed, distant and paid venues", () => {
+    const result = planEvent(
+      context({
+        amenities: [
+          { ...venue, id: "closed", openHours: {} },
+          { ...venue, id: "distant", distanceMeters: 1500 },
+          { ...venue, id: "paid", costCents: 500 },
+        ],
+      }),
+      now,
+    );
+    assert.equal(result.proposal, null);
+    assert.deepEqual(result.reasonCodes, ["no_verified_open_public_venue"]);
+  });
+
   it("prioritizes a mutually requested follow-up over category cooldown", () => {
     const result = planEvent(
       context({

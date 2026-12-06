@@ -683,6 +683,7 @@ export const notifications = pgTable(
     dedupeKey: text("dedupe_key").notNull().unique(),
     readAt: timestamp("read_at", { withTimezone: true }),
     sentAt: timestamp("sent_at", { withTimezone: true }),
+    pushSkippedAt: timestamp("push_skipped_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (table) => [

@@ -7,6 +7,7 @@
     "dev": "DOTENV_CONFIG_PATH=../../.env tsx watch src/server.ts",
     "start": "DOTENV_CONFIG_PATH=../../.env tsx src/server.ts",
     "run-once": "DOTENV_CONFIG_PATH=../../.env tsx src/run-once.ts",
+    "test": "tsx --test test/*.test.ts",
     "lint": "prettier --check src",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },

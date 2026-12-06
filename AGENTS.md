@@ -91,14 +91,14 @@ Better Auth is mounted at `/api/auth/*`. Resident routes include `GET /api/me`; 
 
 **Current planner:** runs only when the global flag and building `agent_enabled` switch are true; requires at least four opted-in adults; selects a shared-interest activity and available day from a fixed catalog; selects a verified, free, open public place that fits unsuppressed aggregate accessibility needs; schedules 5–30 days ahead; and publishes only after pure TypeScript checks and a security-definer database policy function succeed. It records a run summary, action, and audit event. The one-off `pnpm agent:run` command exercises the same coordinator outside production. No model call or free-form generated proposal is currently present.
 
-**Publication policy:** no alcohol, payment, solicitation, political/religious promotion, unsafe content, private home venue, unverified/unavailable venue, venue outside public boundary or radius, invalid local time, less than five days or more than 30 days of lead time, capacity over 20, below-minimum attendance, two or more recent category events in the rolling week, or event beyond the active-event cap. Database checks are authoritative for building scope, event time, category and active-event limits, content, cost, capacity, and venue permission/boundary. TypeScript verifies opening hours and aggregate accessibility before write.
+**Publication policy:** no alcohol, payment, solicitation, political/religious promotion, unsafe content, private home venue, unverified/unavailable venue, venue outside public boundary or radius, invalid local time, less than five days or more than 30 days of lead time, capacity over 20, below-minimum attendance, two or more recent category events in the rolling week, or event beyond the active-event cap. Database checks are authoritative for building scope, event time, category and active-event limits, content, cost, capacity, and venue permission/boundary. Confirmation rechecks the building switch, venue validity, and accepted cohort under the event transaction. RSVP and cancellation use the same event row lock, and an invite-only gathering requires an accepted invitation for a going or waitlisted RSVP. TypeScript verifies opening hours and aggregate accessibility before write.
 
 Future model work must treat resident/venue/event inputs as untrusted, use schema-validated tools, and have no shell, code execution, filesystem, arbitrary HTTP, PII, notification, raw SQL, or policy-bypass tool. Prompt/tool changes require privacy and policy evaluations before merge.
 
 ## 9. Jobs, notifications, and venues
 
 - pg-boss queues: `agent.plan` (weekly planning) and `event.lifecycle` (five-minute sweep). The sweep completes ended events, cancels below-minimum events at the 48-hour RSVP cutoff, creates 24-hour reminders, and requests feedback after completion. Database keys make generated notices idempotent.
-- Notification types include invitation and repeat-gathering invitation, published, reminder, waitlist, cancellation, feedback, and new group messages. In-app updates work independently of push delivery. Cancellation pushes bypass quiet hours; push failures do not block RSVP or browsing. Invalid device tokens are pruned.
+- Notification types include invitation and repeat-gathering invitation, published, reminder, waitlist, cancellation, feedback, and new group messages. In-app updates work independently of push delivery. Cancellation pushes bypass quiet hours; push failures do not block RSVP or browsing. Invalid device tokens are pruned. A provider-accepted push updates the sent timestamp. Notices skipped because of quota or missing tokens retain their in-app status and use a separate push skip timestamp.
 - Reports are stored privately and reviewed through the audited `pnpm ops -- reports:list <building-uuid>` command. Blocks hide the other resident's messages and exclude blocked pairs from the invitation cohort.
 - Device push requires resident permission, a physical iOS/Android device, and an EAS project ID. Set `EXPO_PUBLIC_EAS_PROJECT_ID`; EAS credentials and production push setup remain deployment work.
 - Venue candidates are inserted as unverified by an operator, then manually checked for access, hours, cost, rules, and accessibility before verification. Verification expires after 30 days. No venue feed or automatic refresh is currently implemented.
@@ -123,6 +123,8 @@ cp .env.example .env
 docker compose up -d postgres mailpit
 pnpm install
 pnpm dev                     # api + worker + mobile
+pnpm demo:start              # isolated synthetic Mac browser demo
+pnpm demo:stop
 pnpm lint
 pnpm typecheck
 pnpm db:generate

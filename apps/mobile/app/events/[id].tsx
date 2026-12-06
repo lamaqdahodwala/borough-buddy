@@ -70,6 +70,8 @@ export default function EventDetailScreen() {
     queryKey: ["event", eventId],
     queryFn: () => api.getEvent(eventId),
     enabled: Boolean(eventId),
+    refetchOnMount: "always",
+    refetchInterval: 15_000,
   });
   const canUseChat =
     event.data?.myRsvp === "going" &&

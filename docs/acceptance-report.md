@@ -1,24 +1,21 @@
 # Borough Buddy acceptance report
 
-**CI run:** [Run 66](https://github.com/lamaqdahodwala/borough-buddy/actions/runs/47684984477)
-**Commit:** `64afbebc7eaa729cd25dfd0c021ef510bb085e2f`
-**Result:** Passed
+## Local engineering verification
 
-## Automated journey
+The native Mac demo was started against a dedicated PostgreSQL 16/PostGIS database and Mailpit, stopped, and restarted. A repeat run found and reused the same confirmed gathering and pending invitation. The browser flow rendered the welcome screen, submitted a real local email code, showed a confirmed event in the resident feed, and opened its venue details. The Docker launcher is configured separately; native startup is the Mac path exercised here.
 
-The resident acceptance test completed the six-resident onboarding and coordination journey against Postgres, the API, the background worker, and Mailpit. It exercised invitation and RSVP handling, group chat, event completion through the worker lifecycle, private feedback, a repeat proposal created through the scheduled coordinator path, fresh follow-up invitations, and cancellation with the resulting lifecycle notification. Test time was simulated by shifting fixture timestamps; event status changes and proposals were performed by the application and worker.
+The database acceptance run used synthetic accounts and the actual API and worker. It verified:
 
-The test uses temporary resident accounts, an acceptance building, and a verified public test venue created in its isolated CI database. It does not represent a live resident pilot or real venue verification.
+- Email OTP, a one-use invite under concurrent requests, onboarding, adult profile enforcement, and tenant isolation using two buildings.
+- Planner role denial for direct resident, raw venue, and feedback reads and for direct publication. A scoped run created a private draft with six eligible invitees. Repeated calls in the same week produced no second proposal.
+- Private venue details before quorum. Confirmation after four acceptances. Concurrent confirmation attempts produced one transition. A paused building or an expired venue blocked confirmation.
+- Final-seat contention, one FIFO waitlist promotion, and one promotion notice. Chat visibility and block behavior. Completion, private feedback, fresh repeat invitations, and low RSVP cancellation.
+- Captured API logs excluded the fixture email, invite code, chat message, and private feedback.
 
-## CI checks
+The API privacy tests verify event disclosure before and after confirmation. Planner and worker tests cover deterministic input ordering, venue and active-event gates, scoped aggregate validation, building-local ISO week and DST, and simulated push outcomes. The push checks distinguish provider acceptance, skipped delivery, invalid tokens, and transient failures.
 
-- Database migrations: passed
-- Resident acceptance journey: passed
-- API event privacy tests: passed
-- Agent package typecheck: passed
-- Mobile package typecheck: passed
-- Planner and workspace tests: passed
+## Migration and release notes
 
-## Readiness note
+Migrations 0011 through 0016 add push skip tracking, serialize RSVP changes, recheck policy at confirmation, revoke the planner's base-table reads, audit skipped plans, and require an accepted invitation for an invite-only RSVP. Existing push timestamps are retained. Any skipped notices recorded as sent by the old implementation age out of the seven-day quota window.
 
-A live East Village pilot still requires an operator to load the approved area boundary, building configuration, and verified public venue catalog. CI verifies product behavior with isolated fixtures; it does not replace the required on-device demonstration or operational review.
+Use PR #1's checks for CI against the current branch head. The passing local database and browser checks use synthetic fixtures. Person 3 owns approved pilot data, production email and deployment credentials, and physical device/EAS verification. Keep live pilot planning disabled until those checks pass.

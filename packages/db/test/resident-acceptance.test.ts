@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
+import { readFile, writeFile, rename } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { test } from "node:test";
@@ -8,21 +9,23 @@ import { Pool } from "pg";
 const root = new URL("../../../", import.meta.url).pathname;
 const keepDemoEvent = process.env.BOROUGH_DEMO_MODE === "true";
 const connectionString = process.env.MIGRATIONS_DATABASE_URL;
+const accountsFile = keepDemoEvent ? process.env.BOROUGH_DEMO_ACCOUNTS_FILE : undefined;
 if (keepDemoEvent) {
   const target = connectionString ? new URL(connectionString) : undefined;
   assert.ok(
     target &&
       ["postgres:", "postgresql:"].includes(target.protocol) &&
       ["localhost", "127.0.0.1"].includes(target.hostname) &&
-      ["", "5432"].includes(target.port) &&
       target.pathname === "/borough_buddy" &&
       !target.search,
-    "The demo requires a disposable local borough_buddy database on port 5432.",
+    "The demo requires a disposable local borough_buddy database.",
   );
 }
 const db = new Pool({ connectionString });
-const api = "http://127.0.0.1:4000";
-const mail = "http://127.0.0.1:8025";
+const apiPort = process.env.BOROUGH_FIXTURE_API_PORT ?? "4000";
+const api = "http://127.0.0.1:" + apiPort;
+const mail = "http://127.0.0.1:" + (process.env.BOROUGH_FIXTURE_MAIL_PORT ?? "8025");
+const postgresPort = connectionString ? new URL(connectionString).port || "5432" : "5432";
 const runtime = {
   ...process.env,
   NODE_ENV: "test",
@@ -30,13 +33,13 @@ const runtime = {
   AUTH_SECRET: "borough-buddy-acceptance-secret-key-2026",
   AUTH_BASE_URL: api,
   CLIENT_ORIGIN: "http://localhost:8081",
-  DATABASE_URL: "postgres://borough_api:borough_api@127.0.0.1:5432/borough_buddy",
-  AUTH_DATABASE_URL: "postgres://borough_auth:borough_auth@127.0.0.1:5432/borough_buddy",
-  WORKER_DATABASE_URL: "postgres://borough_worker:borough_worker@127.0.0.1:5432/borough_buddy",
-  AGENT_DATABASE_URL: "postgres://borough_agent:borough_agent@127.0.0.1:5432/borough_buddy",
+  DATABASE_URL: "postgres://borough_api:borough_api@127.0.0.1:" + postgresPort + "/borough_buddy",
+  AUTH_DATABASE_URL: "postgres://borough_auth:borough_auth@127.0.0.1:" + postgresPort + "/borough_buddy",
+  WORKER_DATABASE_URL: "postgres://borough_worker:borough_worker@127.0.0.1:" + postgresPort + "/borough_buddy",
+  AGENT_DATABASE_URL: "postgres://borough_agent:borough_agent@127.0.0.1:" + postgresPort + "/borough_buddy",
   SMTP_HOST: "127.0.0.1",
-  SMTP_PORT: "1025",
-  API_PORT: "4000",
+  SMTP_PORT: process.env.BOROUGH_FIXTURE_SMTP_PORT ?? "1025",
+  API_PORT: apiPort,
   API_HOST: "127.0.0.1",
 };
 let apiProcess: ReturnType<typeof spawn> | undefined;
@@ -111,6 +114,7 @@ async function call(cookie: string, path: string, method = "GET", body?: unknown
 }
 
 test("six resident signup through a confirmed, private follow-up", { timeout: 240_000 }, async () => {
+  let otherTenantCookie: string | undefined;
   const areaId = randomUUID();
   const buildingId = randomUUID();
   const venueId = randomUUID();
@@ -119,6 +123,23 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
   const boundary = { type: "Polygon", coordinates: [[[-74,40.70],[-73.95,40.70],[-73.95,40.74],[-74,40.74],[-74,40.70]]] };
   try {
     await waitFor(mail + "/api/v1/messages?limit=1");
+    if (accountsFile) {
+      const prior = await readFile(accountsFile, "utf8").then(JSON.parse).catch((error) => {
+        if (error.code === "ENOENT") return null;
+        throw error;
+      });
+      if (prior) {
+        const healthy = await db.query(
+          "select count(*)::int as count from event_invites i join events e on e.id=i.event_id join users u on i.user_id=u.id where e.id=$1 and e.building_id=$2 and e.status='published' and e.starts_at>now()+interval '48 hours' and ((u.email=$3 and i.status='accepted') or (u.email=$4 and i.status='pending' and i.expires_at>now()))",
+          [prior.eventId, prior.buildingId, prior.confirmed, prior.invited],
+        );
+        if (healthy.rows[0]?.count === 2) return;
+        await db.query(
+          "delete from pilot_areas p using buildings b where p.id=b.pilot_area_id and p.nta_code like 'TST%' and p.name='Acceptance Area' and b.id=$1",
+          [prior.buildingId],
+        );
+      }
+    }
     for (const role of ["borough_api","borough_auth","borough_worker","borough_agent"]) {
       await db.query("alter role " + role + " with login password '" + role + "'");
     }
@@ -137,6 +158,19 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
     apiProcess.stderr?.on("data", (chunk) => { apiOutput += String(chunk); });
     try { await waitFor(api + "/health"); } catch { throw new Error("API failed to start: " + apiOutput); }
 
+    const agent = new Pool({ connectionString: runtime.AGENT_DATABASE_URL });
+    try {
+      await assert.rejects(agent.query("select email from users limit 1"), { code: "42501" });
+      await assert.rejects(agent.query("select comment from event_feedback limit 1"), { code: "42501" });
+      await assert.rejects(agent.query("select * from amenities limit 1"), { code: "42501" });
+      await assert.rejects(agent.query("select * from facilities limit 1"), { code: "42501" });
+      await assert.rejects(agent.query("select public.publish_agent_event('{}'::jsonb)"), { code: "42501" });
+      const unscoped = await agent.query("select public.get_agent_context($1) as context", [buildingId]);
+      assert.equal(unscoped.rows[0]?.context, null);
+    } finally {
+      await agent.end();
+    }
+
     const tag = randomUUID().slice(0,8);
     const residents: Array<{ cookie: string; id: string; email: string }> = [];
     for (let n=0; n<9; n+=1) {
@@ -149,6 +183,10 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
         socialStyle:"easygoing", availability:Array.from({length:7},(_,weekday)=>({weekday,startMinute:480,endMinute:1320})),
         maxGroupSize:6,maxWalkMinutes:30,optedInToPlanning:n<8,consentVersion:"acceptance-2026-12",
       };
+      if (n === 0) {
+        assert.equal((await call(cookie, "/api/buildings/"+buildingId+"/events")).response.status,403);
+        assert.equal((await call(cookie, "/api/me/profile", "PUT", {...profile,isAdult:false})).response.status,400);
+      }
       const saved = await call(cookie,"/api/me/profile","PUT",profile);
       assert.equal(saved.response.status,200,JSON.stringify(saved.payload)+"\n"+apiOutput);
       const me=await call(cookie,"/api/me");
@@ -156,6 +194,39 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
       assert.equal(me.payload.data.resident.onboardingComplete,true);
       assert.equal(me.payload.data.resident.interests.length,2);
       residents.push({cookie,id:String(me.payload.data.resident.id),email});
+    }
+
+    if (!keepDemoEvent) {
+      const otherBuilding = randomUUID();
+      const otherCode = "OTHER-" + otherBuilding.replaceAll("-", "").slice(0,16);
+      const otherHash = createHash("sha256").update(otherCode.toUpperCase()).digest("hex");
+      await db.query(
+        "insert into buildings(id,pilot_area_id,name,timezone,latitude,longitude) values($1,$2,'Other Acceptance Building','America/New_York',40.72,-73.98)",
+        [otherBuilding,areaId],
+      );
+      await db.query(
+        "insert into invite_codes(id,building_id,code_hash,max_uses) values($1,$2,$3,1)",
+        [randomUUID(),otherBuilding,otherHash],
+      );
+      const members = await Promise.all(
+        [0,1].map(n => signIn("other-"+n+"-"+tag+"@boroughbuddy.test", "Other Resident")),
+      );
+      const joined = await Promise.all(
+        members.map(cookie => call(cookie,"/api/buildings/join","POST",{inviteCode:otherCode})),
+      );
+      assert.equal(joined.filter(item => item.response.status === 201).length,1);
+      const other = members[joined.findIndex(item => item.response.status === 201)];
+      assert.equal((await call(other,"/api/me/profile","PUT", {
+        firstName:"Other",isAdult:true,interests:["coffee","walking"],accessibilityNeeds:[],
+        socialStyle:"easygoing",availability:[{weekday:0,startMinute:480,endMinute:1320}],
+        maxGroupSize:6,maxWalkMinutes:20,optedInToPlanning:false,consentVersion:"acceptance-2026-12",
+      })).response.status,200);
+      assert.equal((await call(other,"/api/buildings/"+buildingId+"/events")).response.status,404);
+      assert.equal((await call(residents[0].cookie,"/api/buildings/"+otherBuilding+"/events")).response.status,404);
+      const alreadyJoined = await call(residents[0].cookie,"/api/buildings/join","POST",{inviteCode:otherCode});
+      assert.equal(alreadyJoined.payload.data.building.id,buildingId);
+      // Save the other tenant's session for event-specific authorization checks.
+      otherTenantCookie = other;
     }
 
     await db.query("insert into resident_blocks(building_id,blocker_user_id,blocked_user_id) values($1,$2,$3)",[buildingId,residents[0].id,residents[1].id]);
@@ -167,6 +238,8 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
     worker=await startWorker();
     await worker.send("agent.plan",{});
     const eventId=await waitForPlannerEvent(buildingId);
+    const { coordinateBuilding } = await import("../../../apps/worker/src/coordinator.js");
+    assert.deepEqual(await Promise.all([coordinateBuilding(buildingId), coordinateBuilding(buildingId)]), [null,null]);
     const pending=await db.query("select event_id,user_id from event_invites where building_id=$1 and status='pending' order by created_at",[buildingId]);
     assert.ok(pending.rows.length>=5,"scheduled coordinator queue should create a compatible group");
     const invitees=new Set(pending.rows.filter((r)=>String(r.event_id)===eventId).map((r)=>String(r.user_id)));
@@ -186,12 +259,28 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
     assert.equal((await call(invited[4].cookie,"/api/events/"+eventId+"/invitation","POST",{response:"accepted"})).response.status,200);
     assert.equal((await call(invited[4].cookie,"/api/events/"+eventId+"/invitation/withdraw","POST",{})).response.status,200);
     assert.equal((await call(invited[5].cookie,"/api/events/"+eventId+"/invitation","POST",{response:"declined"})).response.status,200);
-    for (const resident of invited.slice(0,4)) {
-      assert.equal((await call(resident.cookie,"/api/events/"+eventId+"/invitation","POST",{response:"accepted"})).response.status,200);
-    }
+    const respond = (resident: (typeof invited)[number]) =>
+      call(resident.cookie, "/api/events/"+eventId+"/invitation", "POST", {response:"accepted"});
+    const firstAccepts = await Promise.all(invited.slice(0,3).map(respond));
+    assert.ok(firstAccepts.every(item => item.response.status === 200));
+    await db.query("update amenities set expires_at=now()-interval '1 second' where id=$1",[venueId]);
+    assert.equal((await respond(invited[3])).response.status,409,"expired venues cannot be confirmed");
+    await db.query("update amenities set expires_at=now()+interval '30 days' where id=$1",[venueId]);
+    await db.query("update building_settings set agent_enabled=false where building_id=$1",[buildingId]);
+    assert.equal((await respond(invited[3])).response.status,409,"paused buildings cannot confirm drafts");
+    await db.query("update building_settings set agent_enabled=true where building_id=$1",[buildingId]);
+    const lastAccepts = await Promise.all([respond(invited[3]),respond(invited[3])]);
+    assert.equal(lastAccepts.filter(item => item.payload.data?.confirmed).length,1);
     const confirmed=await call(invited[0].cookie,"/api/events/"+eventId);
     assert.equal(confirmed.payload.data.status,"published","four acceptances should confirm the gathering");
     assert.equal(confirmed.payload.data.venue.address,"1 Test Street");
+    if (otherTenantCookie) {
+      const path = "/api/events/"+eventId;
+      assert.equal((await call(otherTenantCookie,path)).response.status,404);
+      assert.equal((await call(otherTenantCookie,path+"/rsvp","POST")).response.status,404);
+      assert.equal((await call(otherTenantCookie,path+"/rsvp","DELETE")).response.status,404);
+      assert.equal((await call(otherTenantCookie,path+"/messages")).response.status,404);
+    }
     const confirmationNotices=await call(invited[0].cookie,"/api/me/notifications");
     assert.ok(confirmationNotices.payload.data.some((item:any)=>item.eventId===eventId&&item.type==="published"),"confirmation should create an in-app update");
 
@@ -203,6 +292,36 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
     assert.equal((await call(invited[0].cookie,"/api/events/"+eventId+"/participants/"+invited[1].id+"/block","POST",{})).response.status,201);
     const blockedView=await call(invited[1].cookie,"/api/events/"+eventId+"/messages");
     assert.ok(!JSON.stringify(blockedView.payload).includes(message),"blocked participants must not see messages hidden by a block");
+
+    if (!keepDemoEvent) {
+      // Exercise the general RSVP route on a published fixture without private invitations.
+      const eventId = randomUUID();
+      await db.query(
+        "insert into events(id,building_id,source,title,description,category,rationale,expected_attendance,starts_at,ends_at,timezone,status,capacity,min_participants,amenity_id) values($1,$2,'acceptance','Waitlist fixture','Synthetic','test','Test capacity',4,now()+interval '6 days',now()+interval '6 days 1 hour','America/New_York','published',5,4,$3)",
+        [eventId,buildingId,venueId],
+      );
+      await db.query(
+        "insert into event_rsvps(id,building_id,event_id,user_id,status) select gen_random_uuid(),$1,$2,user_id,'going' from unnest($3::uuid[]) as resident(user_id)",
+        [buildingId,eventId,invited.slice(0,4).map(person=>person.id)],
+      );
+      const people = [invited[4], invited[5], residents[8]];
+      const reserve = (resident: (typeof residents)[number]) =>
+        call(resident.cookie, "/api/events/"+eventId+"/rsvp", "POST");
+      const race = await Promise.all(people.slice(0,2).map(reserve));
+      assert.deepEqual(race.map(item => item.payload.data?.status).sort(), ["going","waitlisted"]);
+      const firstQueued = people[race.findIndex(item => item.payload.data.status === "waitlisted")];
+      assert.equal((await reserve(people[2])).payload.data.status,"waitlisted");
+      assert.equal((await reserve(firstQueued)).payload.data.status,"waitlisted");
+      const winner = people[race.findIndex(item => item.payload.data.status === "going")];
+      const cancellations = await Promise.all([
+        call(winner.cookie,"/api/events/"+eventId+"/rsvp","DELETE"),
+        call(winner.cookie,"/api/events/"+eventId+"/rsvp","DELETE"),
+      ]);
+      assert.equal(cancellations.filter(item => item.payload.data?.waitlistPromoted).length,1);
+      const notices = await call(firstQueued.cookie, "/api/me/notifications");
+      assert.equal(notices.payload.data.filter((item:any)=>item.type==="waitlist"&&item.eventId===eventId).length,1);
+      await db.query("delete from events where id=$1", [eventId]);
+    }
 
     // Simulated clock: move only fixture time, then let the real worker complete the event.
     await db.query("update events set starts_at=now()-interval '2 hours',ends_at=now()-interval '1 hour',updated_at=now() where id=$1",[eventId]);
@@ -234,8 +353,21 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
       assert.equal((await call(resident.cookie,"/api/events/"+followupId+"/invitation","POST",{response:"accepted"})).response.status,200);
     }
     assert.equal((await call(repeatResidents[0].cookie,"/api/events/"+followupId)).payload.data.status,"published","follow-up invitations require fresh acceptance");
+    assert.ok(!apiOutput.includes(residents[0].email));
+    assert.ok(!apiOutput.includes("Private feedback " + tag));
+    assert.ok(!apiOutput.includes("Acceptance group message " + tag));
+    assert.ok(!apiOutput.includes(inviteCode));
     if (keepDemoEvent) {
-      console.info("Synthetic local demo account: " + repeatResidents[0].email);
+      const confirmed = repeatResidents[0].email;
+      console.info("Synthetic local demo account: " + confirmed);
+      if (accountsFile) {
+        const invited = repeatResidents[4]?.email;
+        assert.ok(invited, "the demo needs a pending invite after quorum");
+        const accounts = { buildingId, eventId: followupId, confirmed, invited };
+        const temporary = accountsFile + ".tmp";
+        await writeFile(temporary, JSON.stringify(accounts), {mode:0o600});
+        await rename(temporary, accountsFile);
+      }
     } else {
       await db.query("update events set starts_at=now()+interval '24 hours',ends_at=now()+interval '25 hours',updated_at=now() where id=$1",[followupId]);
       assert.equal((await call(repeatResidents[3].cookie,"/api/events/"+followupId+"/rsvp","DELETE")).response.status,200);
@@ -248,7 +380,7 @@ test("six resident signup through a confirmed, private follow-up", { timeout: 24
     }
   } finally {
     if (worker) await worker.stop({graceful:true,timeout:10_000});
-    if (keepDemoEvent) {
+    if (keepDemoEvent || process.env.NODE_ENV === "test") {
       await db.query("update building_settings set agent_enabled=false where building_id=$1", [buildingId]);
     }
     if (process.env.DATABASE_URL) {

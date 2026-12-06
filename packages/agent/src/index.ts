@@ -190,7 +190,7 @@ function slotIsOpen(
 function chooseInterest(context: ResidentContext): Interest | null {
   const candidates = Array.from(context.interestCounts.entries())
     .filter(([, count]) => count >= context.minimumGroupSize)
-    .sort((a, b) => b[1] - a[1]);
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "en"));
   const repeatInterests = new Set(context.repeatInterests);
   const repeatCandidate = candidates.find(([interest]) =>
     repeatInterests.has(interest),
@@ -228,7 +228,10 @@ function choosePlace(
           place.capacity >= context.minimumGroupSize) &&
         place.restrictions.length === 0,
     )
-    .sort((a, b) => a.distanceMeters - b.distanceMeters);
+    .sort(
+      (a, b) =>
+        a.distanceMeters - b.distanceMeters || a.id.localeCompare(b.id, "en"),
+    );
   for (const place of options) {
     for (let daysAhead = 5; daysAhead <= 28; daysAhead += 1) {
       const date = new Date(now.getTime() + daysAhead * 86_400_000);

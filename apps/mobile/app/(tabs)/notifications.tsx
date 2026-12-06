@@ -101,14 +101,10 @@ export default function NotificationsScreen() {
     );
   }
 
-  const open = async (item: NotificationItem) => {
-    try {
-      if (!item.readAt) await markRead.mutateAsync(item.id);
-      if (item.eventId)
-        router.push({ pathname: "/events/[id]", params: { id: item.eventId } });
-    } catch {
-      // The read error is shown below the notification list.
-    }
+  const open = (item: NotificationItem) => {
+    if (!item.readAt) markRead.mutate(item.id);
+    if (item.eventId)
+      router.push({ pathname: "/events/[id]", params: { id: item.eventId } });
   };
 
   return (

@@ -39,6 +39,7 @@ async function withUserContext<T>(
 async function withMember<T>(
   userId: string,
   callback: (client: PoolClient, buildingId: string) => Promise<T>,
+  { allowIncomplete = false } = {},
 ): Promise<T> {
   return withUserContext(userId, async (client) => {
     const membership = await client.query(
@@ -56,6 +57,19 @@ async function withMember<T>(
     await client.query("select set_config('app.building_id', $1, true)", [
       buildingId,
     ]);
+    if (!allowIncomplete) {
+      const profile = await client.query(
+        "select 1 from resident_profiles where building_id = $1 and user_id = $2 and adult_confirmed_at is not null",
+        [buildingId, userId],
+      );
+      if (profile.rowCount === 0) {
+        throw new HttpError(
+          403,
+          "PROFILE_REQUIRED",
+          "Complete your resident profile first.",
+        );
+      }
+    }
     return callback(client, buildingId);
   });
 }
@@ -151,46 +165,50 @@ export function registerRoutes(app: FastifyInstance): void {
     const userId = await residentId(request as AuthenticatedRequest, reply);
     if (!userId) return;
     try {
-      const result = await withMember(userId, async (client, buildingId) => {
-        const [building, profile] = await Promise.all([
-          client.query(
-            "select b.id, b.name, b.timezone, p.name as neighborhood from buildings b join pilot_areas p on p.id = b.pilot_area_id where b.id = $1",
-            [buildingId],
-          ),
-          client.query(
-            "select first_name, social_style, max_group_size, max_walk_minutes, opted_in_to_planning, consent_version, accessibility_needs from resident_profiles where building_id = $1 and user_id = $2",
+      const result = await withMember(
+        userId,
+        async (client, buildingId) => {
+          const [building, profile] = await Promise.all([
+            client.query(
+              "select b.id, b.name, b.timezone, p.name as neighborhood from buildings b join pilot_areas p on p.id = b.pilot_area_id where b.id = $1",
+              [buildingId],
+            ),
+            client.query(
+              "select first_name, social_style, max_group_size, max_walk_minutes, opted_in_to_planning, consent_version, accessibility_needs from resident_profiles where building_id = $1 and user_id = $2",
+              [buildingId, userId],
+            ),
+          ]);
+          const interests = await client.query(
+            "select interest from resident_interests where building_id = $1 and user_id = $2 order by interest",
             [buildingId, userId],
-          ),
-        ]);
-        const interests = await client.query(
-          "select interest from resident_interests where building_id = $1 and user_id = $2 order by interest",
-          [buildingId, userId],
-        );
-        const availability = await client.query(
-          "select weekday, start_minute, end_minute from availability_windows where building_id = $1 and user_id = $2 order by weekday, start_minute",
-          [buildingId, userId],
-        );
-        const row = profile.rows[0];
-        return {
-          resident: {
-            id: userId,
-            firstName: row?.first_name ?? null,
-            interests: interests.rows.map((item) => item.interest),
-            accessibilityNeeds: row?.accessibility_needs ?? [],
-            socialStyle: row?.social_style ?? null,
-            availability: availability.rows.map((item) => ({
-              weekday: item.weekday,
-              startMinute: item.start_minute,
-              endMinute: item.end_minute,
-            })),
-            maxGroupSize: row?.max_group_size ?? 8,
-            maxWalkMinutes: row?.max_walk_minutes ?? 15,
-            optedInToPlanning: row?.opted_in_to_planning ?? false,
-            onboardingComplete: Boolean(row),
-          },
-          building: building.rows[0] ?? null,
-        };
-      });
+          );
+          const availability = await client.query(
+            "select weekday, start_minute, end_minute from availability_windows where building_id = $1 and user_id = $2 order by weekday, start_minute",
+            [buildingId, userId],
+          );
+          const row = profile.rows[0];
+          return {
+            resident: {
+              id: userId,
+              firstName: row?.first_name ?? null,
+              interests: interests.rows.map((item) => item.interest),
+              accessibilityNeeds: row?.accessibility_needs ?? [],
+              socialStyle: row?.social_style ?? null,
+              availability: availability.rows.map((item) => ({
+                weekday: item.weekday,
+                startMinute: item.start_minute,
+                endMinute: item.end_minute,
+              })),
+              maxGroupSize: row?.max_group_size ?? 8,
+              maxWalkMinutes: row?.max_walk_minutes ?? 15,
+              optedInToPlanning: row?.opted_in_to_planning ?? false,
+              onboardingComplete: Boolean(row),
+            },
+            building: building.rows[0] ?? null,
+          };
+        },
+        { allowIncomplete: true },
+      );
       return reply.send({ data: result });
     } catch (error) {
       return handleRouteError(reply, error);
@@ -357,43 +375,47 @@ export function registerRoutes(app: FastifyInstance): void {
       );
     }
     try {
-      await withMember(userId, async (client, buildingId) => {
-        const profile = parsed.data;
-        await client.query(
-          "insert into resident_profiles (building_id, user_id, first_name, adult_confirmed_at, social_style, max_group_size, max_walk_minutes, opted_in_to_planning, consent_version, accessibility_needs, updated_at) values ($1, $2, $3, now(), $4, $5, $6, $7, $8, $9, now()) on conflict (building_id, user_id) do update set first_name = excluded.first_name, social_style = excluded.social_style, max_group_size = excluded.max_group_size, max_walk_minutes = excluded.max_walk_minutes, opted_in_to_planning = excluded.opted_in_to_planning, consent_version = excluded.consent_version, accessibility_needs = excluded.accessibility_needs, updated_at = now()",
-          [
-            buildingId,
-            userId,
-            profile.firstName,
-            profile.socialStyle,
-            profile.maxGroupSize,
-            profile.maxWalkMinutes,
-            profile.optedInToPlanning,
-            profile.consentVersion,
-            profile.accessibilityNeeds,
-          ],
-        );
-        await client.query(
-          "delete from resident_interests where building_id = $1 and user_id = $2",
-          [buildingId, userId],
-        );
-        await client.query(
-          "insert into resident_interests (building_id, user_id, interest) select $1, $2, value from unnest($3::text[]) as value",
-          [buildingId, userId, profile.interests],
-        );
-        await client.query(
-          "delete from availability_windows where building_id = $1 and user_id = $2",
-          [buildingId, userId],
-        );
-        await client.query(
-          "insert into availability_windows (id, building_id, user_id, weekday, start_minute, end_minute) select gen_random_uuid(), $1, $2, (item->>'weekday')::int, (item->>'startMinute')::int, (item->>'endMinute')::int from jsonb_array_elements($3::jsonb) as item",
-          [buildingId, userId, JSON.stringify(profile.availability)],
-        );
-        await client.query(
-          "insert into audit_log (id, building_id, actor_type, actor_id, action, subject_type, subject_id, request_id, metadata) values ($1, $2, 'resident', $3, 'profile.updated', 'resident_profile', $3, $4, '{}'::jsonb)",
-          [v7(), buildingId, userId, request.id],
-        );
-      });
+      await withMember(
+        userId,
+        async (client, buildingId) => {
+          const profile = parsed.data;
+          await client.query(
+            "insert into resident_profiles (building_id, user_id, first_name, adult_confirmed_at, social_style, max_group_size, max_walk_minutes, opted_in_to_planning, consent_version, accessibility_needs, updated_at) values ($1, $2, $3, now(), $4, $5, $6, $7, $8, $9, now()) on conflict (building_id, user_id) do update set first_name = excluded.first_name, social_style = excluded.social_style, max_group_size = excluded.max_group_size, max_walk_minutes = excluded.max_walk_minutes, opted_in_to_planning = excluded.opted_in_to_planning, consent_version = excluded.consent_version, accessibility_needs = excluded.accessibility_needs, updated_at = now()",
+            [
+              buildingId,
+              userId,
+              profile.firstName,
+              profile.socialStyle,
+              profile.maxGroupSize,
+              profile.maxWalkMinutes,
+              profile.optedInToPlanning,
+              profile.consentVersion,
+              profile.accessibilityNeeds,
+            ],
+          );
+          await client.query(
+            "delete from resident_interests where building_id = $1 and user_id = $2",
+            [buildingId, userId],
+          );
+          await client.query(
+            "insert into resident_interests (building_id, user_id, interest) select $1, $2, value from unnest($3::text[]) as value",
+            [buildingId, userId, profile.interests],
+          );
+          await client.query(
+            "delete from availability_windows where building_id = $1 and user_id = $2",
+            [buildingId, userId],
+          );
+          await client.query(
+            "insert into availability_windows (id, building_id, user_id, weekday, start_minute, end_minute) select gen_random_uuid(), $1, $2, (item->>'weekday')::int, (item->>'startMinute')::int, (item->>'endMinute')::int from jsonb_array_elements($3::jsonb) as item",
+            [buildingId, userId, JSON.stringify(profile.availability)],
+          );
+          await client.query(
+            "insert into audit_log (id, building_id, actor_type, actor_id, action, subject_type, subject_id, request_id, metadata) values ($1, $2, 'resident', $3, 'profile.updated', 'resident_profile', $3, $4, '{}'::jsonb)",
+            [v7(), buildingId, userId, request.id],
+          );
+        },
+        { allowIncomplete: true },
+      );
       return reply.send({ data: { saved: true } });
     } catch (error) {
       return handleRouteError(reply, error);
@@ -408,56 +430,38 @@ export function registerRoutes(app: FastifyInstance): void {
       return problem(reply, 404, "NOT_FOUND", "This page could not be found.");
     try {
       const result = await withMember(userId, async (client, buildingId) => {
-        const event = await client.query(
-          "select id, capacity, starts_at, status from events where id = $1 and building_id = $2 for update",
-          [params.data.id, buildingId],
-        );
-        const row = event.rows[0];
-        if (!row || row.status !== "published") {
-          throw new HttpError(
-            404,
-            "NOT_FOUND",
-            "This gathering could not be found.",
-          );
-        }
-        if (
-          new Date(row.starts_at).getTime() - Date.now() <=
-          48 * 60 * 60 * 1000
-        ) {
-          throw new HttpError(
-            409,
-            "RSVP_CLOSED",
-            "RSVPs have closed for this gathering.",
-          );
-        }
-        const current = await client.query(
-          "select status from event_rsvps where event_id = $1 and user_id = $2",
-          [params.data.id, userId],
-        );
-        const currentStatus = current.rows[0]?.status as string | undefined;
-        if (currentStatus === "going" || currentStatus === "waitlisted") {
-          return { status: currentStatus };
-        }
-        const counts = await client.query(
-          "select going_count from public.rsvp_counts($1, $2)",
-          [params.data.id, buildingId],
-        );
-        const status =
-          Number(counts.rows[0]?.going_count ?? 0) < row.capacity
-            ? "going"
-            : "waitlisted";
+        const reservation = await client.query<{
+          status: "going" | "waitlisted";
+        }>("select public.reserve_event_rsvp($1, $2) as status", [
+          params.data.id,
+          v7(),
+        ]);
+        const status = reservation.rows[0]?.status;
+        if (!status) throw new Error("RSVP result missing");
         await client.query(
-          "insert into event_rsvps (id, building_id, event_id, user_id, status) values ($1, $2, $3, $4, $5) on conflict (event_id, user_id) do update set status = excluded.status, updated_at = now()",
-          [v7(), buildingId, params.data.id, userId, status],
-        );
-        await client.query(
-          "insert into audit_log (id, building_id, actor_type, actor_id, action, subject_type, subject_id, request_id, metadata) values ($1, $2, 'resident', $3, 'event.rsvp', 'event', $4, $5, jsonb_build_object('status', $6))",
+          "insert into audit_log (id, building_id, actor_type, actor_id, action, subject_type, subject_id, request_id, metadata) values ($1, $2, 'resident', $3, 'event.rsvp', 'event', $4, $5, jsonb_build_object('status', $6::text))",
           [v7(), buildingId, userId, params.data.id, request.id, status],
         );
         return { status };
       });
       return reply.send({ data: result });
     } catch (error) {
+      if (typeof error === "object" && error !== null && "code" in error) {
+        if (error.code === "P0002")
+          return problem(
+            reply,
+            404,
+            "NOT_FOUND",
+            "This gathering could not be found.",
+          );
+        if (error.code === "P0001")
+          return problem(
+            reply,
+            409,
+            "RSVP_CLOSED",
+            "RSVPs have closed for this gathering.",
+          );
+      }
       return handleRouteError(reply, error);
     }
   });
@@ -474,7 +478,7 @@ export function registerRoutes(app: FastifyInstance): void {
           "select public.cancel_event_rsvp($1, $2, $3) as promoted",
           [params.data.id, userId, buildingId],
         );
-        if (!cancelled.rows[0]) {
+        if (cancelled.rows[0]?.promoted == null) {
           throw new HttpError(
             404,
             "NOT_FOUND",

@@ -25,7 +25,8 @@ const app = Fastify({
     },
   },
   genReqId: () => v7(),
-  requestIdHeader: "x-request-id",
+  requestIdHeader: false,
+  disableRequestLogging: true,
 });
 
 await app.register(cors, {
@@ -33,6 +34,13 @@ await app.register(cors, {
   credentials: true,
   methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"],
+});
+
+app.addHook("onResponse", async (request, reply) => {
+  request.log.info(
+    { route: request.routeOptions.url, statusCode: reply.statusCode },
+    "Request completed",
+  );
 });
 
 app.get("/health", async () => ({ status: "ok" }));
@@ -59,8 +67,11 @@ app.route({
       const cookies = response.headers.getSetCookie();
       if (cookies.length > 0) reply.header("set-cookie", cookies);
       return reply.send(Buffer.from(await response.arrayBuffer()));
-    } catch (error) {
-      request.log.error({ err: error }, "Authentication request failed");
+    } catch {
+      request.log.error(
+        { code: "AUTH_FAILURE" },
+        "Authentication request failed",
+      );
       return reply.code(500).type("application/problem+json").send({
         type: "about:blank",
         title: "Authentication request failed",
@@ -74,7 +85,6 @@ app.route({
 registerRoutes(app);
 
 app.setErrorHandler((error, request, reply) => {
-  request.log.error({ err: error }, "Request failed");
   const statusCode =
     typeof error === "object" &&
     error !== null &&
@@ -83,6 +93,8 @@ app.setErrorHandler((error, request, reply) => {
       ? error.statusCode
       : undefined;
   const status = statusCode && statusCode < 500 ? statusCode : 500;
+  const code = status === 500 ? "INTERNAL_ERROR" : "REQUEST_ERROR";
+  request.log.error({ code, statusCode: status }, "Request failed");
   return reply
     .code(status)
     .type("application/problem+json")
@@ -93,7 +105,7 @@ app.setErrorHandler((error, request, reply) => {
           ? "Something went wrong"
           : "Request could not be completed",
       status,
-      code: status === 500 ? "INTERNAL_ERROR" : "REQUEST_ERROR",
+      code,
     });
 });
 
@@ -101,8 +113,8 @@ try {
   await apiPool.query("select 1");
   await app.listen({ port, host });
   app.log.info({ host, port }, "Borough Buddy API listening");
-} catch (error) {
-  app.log.error({ err: error }, "API failed to start");
+} catch {
+  app.log.error({ code: "API_START_FAILED" }, "API failed to start");
   await closePools();
   process.exitCode = 1;
 }

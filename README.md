@@ -42,25 +42,19 @@ pnpm dev
 
 ### Run a synthetic Mac demo
 
-The local demo creates synthetic residents, a test building, and a test venue in a fresh local database. It leaves a confirmed follow-up gathering on the calendar and turns off planning for the demo building afterward. Docker Desktop on Apple silicon uses amd64 emulation for the pinned PostGIS image.
+Install dependencies with `pnpm install`, then run `pnpm demo:start`. Leave the terminal open. The launcher starts PostgreSQL/PostGIS, Mailpit, the API, the worker, and Expo web on dedicated loopback ports. It prints two synthetic accounts, one with a confirmed gathering and one with an invitation that can still be accepted. Use the printed email to request a fresh code from the [local inbox](http://localhost:18025) and open the [demo app](http://localhost:18081).
+
+Stop the demo from a second terminal with `pnpm demo:stop`. A restart reuses the same gathering and accounts while both are still usable. If the invitation was acted on or the gathering is near its cutoff, the demo replaces its own fixtures. The live pilot needs separate data and credentials.
+
+The default launcher uses Docker Desktop with separate demo volumes. On a Mac with native PostgreSQL 16 with PostGIS and Mailpit, point the launcher at those binaries instead:
 
 ```bash
-cp .env.example .env
-pnpm install
-docker compose up -d postgres mailpit
-pnpm db:migrate
-pnpm demo:setup
+BOROUGH_DEMO_POSTGRES_BIN="/path/to/postgres/bin" \
+BOROUGH_DEMO_MAILPIT="/path/to/mailpit" \
+pnpm demo:start
 ```
 
-Then start the API, worker, and web app in three terminals:
-
-```bash
-pnpm dev:api
-pnpm dev:worker
-pnpm --filter @boroughbuddy/mobile web
-```
-
-Open [http://localhost:8081](http://localhost:8081), sign in with the synthetic email printed by `pnpm demo:setup`, and read its one-time code at [http://localhost:8025](http://localhost:8025). The seeded demo account is already a member of the local demo building; no invite code is needed. `pnpm demo:setup` is for a fresh local database and creates new synthetic records each time it runs.
+Use a standard Node installation that can load Expo’s native CSS dependency. The launcher keeps local state in `~/.borough-buddy-demo`. It refuses to start if ports 55432, 11025, 18025, 14000, or 18081 are occupied. The native path starts a separate PostgreSQL cluster. For the full backend acceptance run before the demo opens, set `BOROUGH_DEMO_VERIFY=1`.
 
 For a physical phone, set `EXPO_PUBLIC_API_URL` in `.env` to the computer’s LAN address, such as `http://192.168.1.20:4000`. For an Android emulator, use `http://10.0.2.2:4000`. `EXPO_PUBLIC_EAS_PROJECT_ID` is needed to register push tokens in an EAS build. Use a strong `AUTH_SECRET` outside local development.
 
