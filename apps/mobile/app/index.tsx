@@ -17,6 +17,7 @@ import {
   SwitchRow,
   TextField,
 } from '@/components';
+import { indoorOutdoorLabels, neighborhoodAreaLabels } from '@/api/contracts';
 import { userMessageFor } from '@/api/errors';
 import { useDevSettings, useHomeFeed, useMe, useUpdateDevSettings } from '@/api/queries';
 import { useAuth } from '@/auth/AuthContext';
@@ -56,6 +57,13 @@ function SessionPanel() {
           />
         ) : null}
       </View>
+      {me.data?.onboardingCompleted && me.data.area ? (
+        <AppText variant="caption" tone="muted" testID="saved-preferences">
+          {neighborhoodAreaLabels[me.data.area]} · {me.data.interests.length} interests ·{' '}
+          {me.data.availability.length} free slots · groups of {me.data.preferredGroupSize} · up to{' '}
+          {me.data.maxWalkMinutes} min walk · {indoorOutdoorLabels[me.data.indoorOutdoor]}
+        </AppText>
+      ) : null}
 
       {feed.isLoading ? <LoadingState message="Loading your neighborhood…" /> : null}
       {feed.isError ? (

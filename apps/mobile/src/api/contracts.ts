@@ -259,6 +259,28 @@ export const interestLabels: Record<InterestTag, string> = {
   crafts_diy: 'Crafts & DIY',
 };
 
+export const dayLabels: Record<Day, string> = {
+  mon: 'Monday',
+  tue: 'Tuesday',
+  wed: 'Wednesday',
+  thu: 'Thursday',
+  fri: 'Friday',
+  sat: 'Saturday',
+  sun: 'Sunday',
+};
+
+export const timeBlockLabels: Record<TimeBlock, string> = {
+  morning: 'Morning',
+  afternoon: 'Afternoon',
+  evening: 'Evening',
+};
+
+export const indoorOutdoorLabels: Record<IndoorOutdoorPref, string> = {
+  indoor: 'Indoors',
+  outdoor: 'Outdoors',
+  either: 'Either works',
+};
+
 export const venueTypeLabels: Record<VenueType, string> = {
   park: 'Park',
   plaza: 'Plaza',

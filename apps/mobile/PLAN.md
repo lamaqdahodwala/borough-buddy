@@ -111,7 +111,7 @@ Each phase leaves `apps/mobile/` runnable on Expo Go / simulator and ends at a c
 - **Commit:** `feat(mobile): add temporary api contracts, mock backend adapter, and auth context`
 
 ### Phase 3 — One-Question-Per-Screen Onboarding Flow
-- [ ] Implement `apps/mobile/app/(onboarding)/` with a shared progress header, draft state context, and React Hook Form + Zod validation across 8 short, single-question screens:
+- [x] Implement `apps/mobile/app/(onboarding)/` with a shared progress header, draft state context, and React Hook Form + Zod validation across 8 short, single-question screens:
   1. `identity.tsx`: First name + explicit 22–35 age eligibility check.
   2. `neighborhood.tsx`: Rough East Village area selector (with clear reassurance that exact address/GPS is never collected or shown).
   3. `interests.tsx`: Multi-select interest chips (min 2).
@@ -120,7 +120,7 @@ Each phase leaves `apps/mobile/` runnable on Expo Go / simulator and ends at a c
   6. `walking-distance.tsx`: Max walking time (5, 10, 15, or 20 min).
   7. `environment.tsx`: Indoor / outdoor / either preference.
   8. `consent.tsx`: Explicit opt-in consent to receive meetup invitations + privacy commitments (never auto-RSVP, public venues only).
-- [ ] Wire root layout (`apps/mobile/app/_layout.tsx`) to gate authenticated users into onboarding until `onboardingCompleted === true`, persisting selections across reloads.
+- [x] Wire root layout (`apps/mobile/app/_layout.tsx`) to gate authenticated users into onboarding until `onboardingCompleted === true`, persisting selections across reloads.
 - **Runnable check:** New user completes onboarding start-to-finish, reloads app, and lands directly in the main tabs with saved preferences.
 - **Commit:** `feat(mobile): implement one-question-per-screen onboarding with zod validation`
 
@@ -159,10 +159,11 @@ Each phase leaves `apps/mobile/` runnable on Expo Go / simulator and ends at a c
 - All dates render in `America/New_York` via `date-fns-tz`, never raw device timezone assumptions.
 - Zero modifications outside `apps/mobile/` so other teammates' directories remain untouched.
 
-## Handoff notes (after Phase 2)
+## Handoff notes (after Phase 3)
 
 **Where things live**
-- `app/`: routes only. `_layout.tsx` holds the providers and the `Stack.Protected` auth guard; `(auth)/sign-in.tsx`; `index.tsx` is the temporary showcase plus session panel.
+- `app/`: routes only. `_layout.tsx` holds the providers and nested `Stack.Protected` guards: signed out → `(auth)`; signed in but `me.onboardingCompleted` false → `(onboarding)`; onboarded → `index`. It shows a loading screen while `useMe()` is pending and an error + sign-out screen if it fails. `(auth)/sign-in.tsx`; `(onboarding)/*.tsx` are the 8 steps (URLs `/identity` … `/consent`); `index.tsx` is the temporary showcase plus session panel (now with a one-line saved-preferences summary).
+- `src/onboarding/`: `steps.ts` (step order, hrefs, per-step Zod schemas built from contract field schemas, pure resume logic), `OnboardingContext.tsx` (`OnboardingProvider` resumes once on mount; `useOnboardingStep(step)` returns `{ profile, save, saving, error }`), `OnboardingFrame.tsx` (progress header, Back, Sign out, title, Continue — composed from existing primitives).
 - `src/components/`: UI primitives, all exported from `index.ts` (import from `@/components`). `StateViews.tsx` holds Loading/Empty/Error.
 - `src/theme/tokens.ts`: colors, spacing, radii, typography, shadows, `touchTarget`. `src/config/env.ts`: Zod-validated `EXPO_PUBLIC_*`.
 - `src/api/`: `contracts.ts` (Zod schemas, types, display labels), `client.ts` (interfaces + mock/remote switch), `mockData.ts` (seed), `mockDb.ts` (AsyncStorage), `mockClient.ts`, `remoteClient.ts`, `queries.ts` (hooks), `errors.ts` (`ApiError`).
@@ -184,10 +185,16 @@ Each phase leaves `apps/mobile/` runnable on Expo Go / simulator and ends at a c
 - Mock IDs and tokens are not UUIDv7 or cryptographically random. `approxWalkMinutes` is per venue, not per user. `getGroups` ignores the empty-neighborhood toggle.
 - 8 venues vs. the spec's 15–25; Stuyvesant Square Park is just outside the East Village. Remote endpoint paths are unconfirmed (Member 2).
 - Local `pnpm-workspace.yaml` (declines the `@parcel/watcher` build) should move to the root workspace when one exists.
+- Onboarding saves each step to the profile on Continue; choices made on a step but not yet continued are lost on reload. The resume pointer (`bb.onboarding.lastStep.{userId}`, step name only) lives in AsyncStorage on the device, not the backend, so a second device restarts at the first missing required step (or step 1).
+- Single-choice questions (area, group size, walk time, indoor/outdoor) reuse `Chip`, so screen readers announce them as checkboxes, not radio buttons.
+- Seed meetup titles don't match their relative dates (e.g. "Sunday coffee walk" can land on a Friday). Fix in `mockData.ts` when Home lands.
+- Onboarding verified on web only (validation, resume after reload, Back after resume, completion, `/identity` redirect once onboarded). No onboarding screen tests yet (Phase 5); `src/__tests__/onboarding.test.ts` covers step schemas + resume logic.
 
-**Phase 3 should reuse**
-- `useMe()` + `useUpdateProfile()` to save each step. Partial updates are valid while `onboardingCompleted` is false; set it to `true` only on the consent step, where the full profile is validated.
-- `UpdateProfileInputSchema` / its field schemas, `MIN_INTERESTS`, `interestLabels`, `neighborhoodAreaLabels`, `GroupSizeSchema`, `WalkMinutesSchema`, `IndoorOutdoorPrefSchema`, and the `Day`/`TimeBlock` enums.
-- `Chip` (multi-select with `aria-checked`), `TextField`, `SwitchRow`, `Button`, `SectionHeader`, `Screen`.
-- Gate onboarding by adding a nested `Stack.Protected` in `app/_layout.tsx`, keyed on `me.onboardingCompleted`.
-- Defaults for new users come from `createEmptyProfile` (group size 5, 10 min walk, `either`).
+**Phase 3 additions to reuse**
+- Display labels in `contracts.ts`: `dayLabels`, `timeBlockLabels`, `indoorOutdoorLabels` (alongside `interestLabels`, `neighborhoodAreaLabels`, `venueTypeLabels`).
+- `Chip` now takes an optional `accessibilityLabel` for chips whose visible label is ambiguous (e.g. "Monday Morning").
+- Profile editing in Phase 5 can reuse the per-step schemas in `src/onboarding/steps.ts` and the chip/switch patterns in the step screens.
+
+**Phase 4 should know**
+- Tabs go under the `onboarded` guard in `app/_layout.tsx` (replace `<Stack.Screen name="index" />` with the `(tabs)` group and any detail routes). The `(onboarding)` guard redirects to `/` on completion, so `/` must resolve to Home.
+- Completing consent sets `onboardingCompleted: true` and `meetupInviteConsent: true`; the mock Home feed stays empty without both, so freshly onboarded users see "Not enough people nearby yet" (they aren't in any seed group).

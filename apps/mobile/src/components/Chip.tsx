@@ -8,14 +8,23 @@ export interface ChipProps {
   selected?: boolean;
   onPress?: () => void;
   disabled?: boolean;
+  /** Overrides the spoken label when the visible label is ambiguous out of context. */
+  accessibilityLabel?: string;
   testID?: string;
 }
 
-export function Chip({ label, selected = false, onPress, disabled = false, testID }: ChipProps) {
+export function Chip({
+  label,
+  selected = false,
+  onPress,
+  disabled = false,
+  accessibilityLabel,
+  testID,
+}: ChipProps) {
   return (
     <Pressable
       accessibilityRole={onPress ? 'checkbox' : 'text'}
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ checked: selected, disabled }}
       aria-checked={onPress ? selected : undefined}
       disabled={disabled || !onPress}

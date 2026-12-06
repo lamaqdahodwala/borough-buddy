@@ -4,15 +4,18 @@ import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { createQueryClient } from '@/api/queries';
+import { userMessageFor } from '@/api/errors';
+import { createQueryClient, useMe } from '@/api/queries';
 import { AuthProvider, useAuth } from '@/auth/AuthContext';
-import { LoadingState, Screen } from '@/components';
+import { Button, ErrorState, LoadingState, Screen } from '@/components';
 import { colors } from '@/theme/tokens';
 
 function RootNavigator() {
-  const { status } = useAuth();
+  const { status, signOut } = useAuth();
+  const me = useMe();
+  const signedIn = status === 'signedIn';
 
-  if (status === 'loading') {
+  if (status === 'loading' || (signedIn && me.isPending)) {
     return (
       <Screen scroll={false} contentStyle={{ justifyContent: 'center' }}>
         <LoadingState message="Opening Borough Buddy…" />
@@ -20,7 +23,16 @@ function RootNavigator() {
     );
   }
 
-  const signedIn = status === 'signedIn';
+  if (signedIn && !me.data) {
+    return (
+      <Screen scroll={false} contentStyle={{ justifyContent: 'center' }}>
+        <ErrorState message={userMessageFor(me.error)} onRetry={() => me.refetch()} />
+        <Button label="Sign out" variant="ghost" onPress={() => void signOut()} />
+      </Screen>
+    );
+  }
+
+  const onboarded = me.data?.onboardingCompleted === true;
 
   return (
     <Stack
@@ -30,7 +42,12 @@ function RootNavigator() {
       }}
     >
       <Stack.Protected guard={signedIn} redirectTo="/sign-in">
-        <Stack.Screen name="index" />
+        <Stack.Protected guard={onboarded} redirectTo="/identity">
+          <Stack.Screen name="index" />
+        </Stack.Protected>
+        <Stack.Protected guard={!onboarded} redirectTo="/">
+          <Stack.Screen name="(onboarding)" />
+        </Stack.Protected>
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="(auth)" />
