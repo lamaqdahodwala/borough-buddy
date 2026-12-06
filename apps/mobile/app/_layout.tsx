@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import * as Notifications from "expo-notifications";
 import { Stack, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { Platform } from "react-native";
 import { AppProviders } from "../src/providers";
 import { colors } from "../src/theme";
 
@@ -31,7 +32,7 @@ export default function RootLayout() {
   return (
     <AppProviders>
       <StatusBar style="dark" />
-      <NotificationRoutes />
+      {Platform.OS !== "web" && <NotificationRoutes />}
       <Stack
         screenOptions={{
           headerShown: false,
