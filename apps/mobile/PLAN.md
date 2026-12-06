@@ -125,13 +125,13 @@ Each phase leaves `apps/mobile/` runnable on Expo Go / simulator and ends at a c
 - **Commit:** `feat(mobile): implement one-question-per-screen onboarding with zod validation`
 
 ### Phase 4 — 4-Tab Navigation, Home Screen & Teammate Plug-in Routes
-- [ ] Build 4-tab layout in `apps/mobile/app/(tabs)/_layout.tsx`: `Home`, `Groups`, `Messages`, `Profile`.
-- [ ] Build domain cards in `apps/mobile/src/components/`: `MeetupCard` (activity, venue name/type, `America/New_York` date/time, approx walk time, confirmed participant count, explicit Accept/Decline buttons — zero cost fields) and `GroupCard` (group name, first-name initials stack, shared interests).
-- [ ] Build `apps/mobile/app/(tabs)/index.tsx` (Home):
+- [x] Build 4-tab layout in `apps/mobile/app/(tabs)/_layout.tsx`: `Home`, `Groups`, `Messages`, `Profile`.
+- [x] Build domain cards in `apps/mobile/src/components/`: `MeetupCard` (activity, venue name/type, `America/New_York` date/time, approx walk time, confirmed participant count, explicit Accept/Decline buttons — zero cost fields) and `GroupCard` (group name, first-name initials stack, shared interests).
+- [x] Build `apps/mobile/app/(tabs)/index.tsx` (Home):
   - Prioritizes actionable sections: Pending Invitations (explicit Accept/Decline), Upcoming Confirmed Meetups, and Follow-Up Gathering Suggestions.
   - Handles loading, pull-to-refresh, error retry, and the clear `"Not enough people nearby yet"` empty state (never shows fabricated matches).
   - Includes a subtle dev-only toggle in mock mode to preview the `"not_enough_nearby"` state during demo/QA.
-- [ ] Build clean plug-in shells & placeholder routes with documented prop/route contracts for teammates (without implementing their business logic):
+- [x] Build clean plug-in shells & placeholder routes with documented prop/route contracts for teammates (without implementing their business logic):
   - `apps/mobile/app/(tabs)/groups.tsx` (Groups list shell + Member 3 matching plug-in slot).
   - `apps/mobile/app/(tabs)/messages.tsx` and `apps/mobile/app/messages/[groupId].tsx` (Member 6 messaging placeholders).
   - `apps/mobile/app/events/[id].tsx` (Member 4 event details & RSVP placeholder receiving `id`).
@@ -159,12 +159,16 @@ Each phase leaves `apps/mobile/` runnable on Expo Go / simulator and ends at a c
 - All dates render in `America/New_York` via `date-fns-tz`, never raw device timezone assumptions.
 - Zero modifications outside `apps/mobile/` so other teammates' directories remain untouched.
 
-## Handoff notes (after Phase 3)
+## Handoff notes (after Phase 4)
 
 **Where things live**
-- `app/`: routes only. `_layout.tsx` holds the providers and nested `Stack.Protected` guards: signed out → `(auth)`; signed in but `me.onboardingCompleted` false → `(onboarding)`; onboarded → `index`. It shows a loading screen while `useMe()` is pending and an error + sign-out screen if it fails. `(auth)/sign-in.tsx`; `(onboarding)/*.tsx` are the 8 steps (URLs `/identity` … `/consent`); `index.tsx` is the temporary showcase plus session panel (now with a one-line saved-preferences summary).
+- `app/`: routes only. `_layout.tsx` holds the providers and nested `Stack.Protected` guards: signed out → `(auth)`; signed in but `me.onboardingCompleted` false → `(onboarding)`; onboarded → `(tabs)` plus the detail routes. It shows a loading screen while `useMe()` is pending and an error + sign-out + demo-tools screen if it fails. `(auth)/sign-in.tsx`; `(onboarding)/*.tsx` are the 8 steps (URLs `/identity` … `/consent`).
+- `app/(tabs)/`: `_layout.tsx` (JS tabs from `expo-router/js-tabs`), `index.tsx` Home (`/`), `groups.tsx`, `messages.tsx`, `profile.tsx` (Phase 4 shell: read-only preference summary, sign out, demo tools; editing is Phase 5).
+- Teammate placeholders, each a `FeaturePlaceholder` with its route contract in a file-level doc comment: `events/[id].tsx` (Member 4), `venues/[id].tsx` (Member 5), `messages/[groupId].tsx`, `feedback/[eventId].tsx`, `notifications.tsx` (Member 6). Member 3's matching slot sits at the bottom of `(tabs)/groups.tsx`. These use the root Stack header (`detailOptions` in `_layout.tsx`); tabs hide it.
+- `src/navigation/routes.ts`: href builders for every route (`routes.event(id)`, `routes.groupChat(groupId)`, …) plus `singleParam()`. Navigate with these, not hand-written paths. `/events/[id]` matches the `boroughbuddy://events/:id` deep link in `AGENTS.md`.
+- `src/dev/DemoToolsPanel.tsx`: collapsed "Demo tools" button (mock mode only) with the empty-neighborhood and simulated-error switches, Reset demo data, and links to placeholder routes that have no in-app entry yet. Lives at the bottom of Profile and on the root error screen.
 - `src/onboarding/`: `steps.ts` (step order, hrefs, per-step Zod schemas built from contract field schemas, pure resume logic), `OnboardingContext.tsx` (`OnboardingProvider` resumes once on mount; `useOnboardingStep(step)` returns `{ profile, save, saving, error }`), `OnboardingFrame.tsx` (progress header, Back, Sign out, title, Continue — composed from existing primitives).
-- `src/components/`: UI primitives, all exported from `index.ts` (import from `@/components`). `StateViews.tsx` holds Loading/Empty/Error.
+- `src/components/`: UI primitives plus the `MeetupCard` and `GroupCard` domain cards, all exported from `index.ts` (import from `@/components`). `StateViews.tsx` holds Loading/Empty/Error.
 - `src/theme/tokens.ts`: colors, spacing, radii, typography, shadows, `touchTarget`. `src/config/env.ts`: Zod-validated `EXPO_PUBLIC_*`.
 - `src/api/`: `contracts.ts` (Zod schemas, types, display labels), `client.ts` (interfaces + mock/remote switch), `mockData.ts` (seed), `mockDb.ts` (AsyncStorage), `mockClient.ts`, `remoteClient.ts`, `queries.ts` (hooks), `errors.ts` (`ApiError`).
 - `src/auth/`: `AuthContext.tsx` (`useAuth`, `useApi`), `tokenStorage.ts`. `src/utils/`: `dates.ts`, `logger.ts`. Tests: `src/__tests__/`.
@@ -179,22 +183,31 @@ Each phase leaves `apps/mobile/` runnable on Expo Go / simulator and ends at a c
 
 **Known bugs / shortcuts**
 - Typed routes are generated into gitignored `.expo/`: a fresh clone needs one `pnpm start` before `pnpm typecheck`.
-- Mock data is persisted on first launch with dates relative to that moment. After editing `mockData.ts` or a few days, tap "Reset demo data".
-- Web stores the auth token in AsyncStorage (secure-store has no web support). Not yet tested on a device or in Expo Go.
-- `app/index.tsx` showcase + session panel are temporary (replaced in Phase 4). The simulated error takes ~3s to show because of 2 query retries.
-- Mock IDs and tokens are not UUIDv7 or cryptographically random. `approxWalkMinutes` is per venue, not per user. `getGroups` ignores the empty-neighborhood toggle.
+- Mock data is persisted on first launch with dates relative to that moment. After editing `mockData.ts` or a few days, tap "Reset demo data" (Profile → Demo tools). Existing installs still hold the pre-Phase 4 seed titles until reset.
+- Web stores the auth token in AsyncStorage (secure-store has no web support). Not yet tested on a device or in Expo Go; Phase 4 verified on web only (desktop and a 390×844 phone viewport).
+- The simulated error takes ~3s to show because of 2 query retries. If a refresh fails while Home already has data, Home shows "Couldn’t refresh" above the last data instead of replacing it.
+- Mock IDs and tokens are not UUIDv7 or cryptographically random. `approxWalkMinutes` is per venue, not per user. `getGroups` ignores the empty-neighborhood toggle, so Groups/Messages still list groups while Home previews the empty state.
+- Tabs are text-only: no icon set is installed (`@expo/vector-icons` isn't a dependency). `tabBarBadge` attaches to the icon, so it won't show until icons exist; unread chats show as a "New" badge on the Messages rows instead.
+- `MeetupCard` isn't pressable as a whole (a pressable container hides Accept/Decline from iOS screen readers). Details open from its "View details" button and the venue line opens `/venues/[id]`. This refines the Conflict Resolution Log's "tapping the card opens `/events/[id]`".
+- `/feedback/[eventId]` has no product entry point yet (intended: Member 6's feedback-request notification); in mock mode it's reachable from Profile → Demo tools.
+- Metro's file watcher (no `@parcel/watcher`) once missed edits in `app/(tabs)/` and kept serving the old file; restart with `pnpm start --clear` if a change doesn't show up.
+- Resetting demo data deletes accounts created during the demo; a signed-in non-demo user then gets `unauthorized` errors until they sign out (AuthContext doesn't auto-sign-out yet).
 - 8 venues vs. the spec's 15–25; Stuyvesant Square Park is just outside the East Village. Remote endpoint paths are unconfirmed (Member 2).
 - Local `pnpm-workspace.yaml` (declines the `@parcel/watcher` build) should move to the root workspace when one exists.
 - Onboarding saves each step to the profile on Continue; choices made on a step but not yet continued are lost on reload. The resume pointer (`bb.onboarding.lastStep.{userId}`, step name only) lives in AsyncStorage on the device, not the backend, so a second device restarts at the first missing required step (or step 1).
 - Single-choice questions (area, group size, walk time, indoor/outdoor) reuse `Chip`, so screen readers announce them as checkboxes, not radio buttons.
-- Seed meetup titles don't match their relative dates (e.g. "Sunday coffee walk" can land on a Friday). Fix in `mockData.ts` when Home lands.
-- Onboarding verified on web only (validation, resume after reload, Back after resume, completion, `/identity` redirect once onboarded). No onboarding screen tests yet (Phase 5); `src/__tests__/onboarding.test.ts` covers step schemas + resume logic.
+- Onboarding verified on web only (validation, resume after reload, Back after resume, completion, `/identity` redirect once onboarded). No onboarding or Home screen tests yet (Phase 5); `src/__tests__/onboarding.test.ts` covers step schemas + resume logic, `components.test.tsx` covers `MeetupCard`/`GroupCard`.
 
 **Phase 3 additions to reuse**
 - Display labels in `contracts.ts`: `dayLabels`, `timeBlockLabels`, `indoorOutdoorLabels` (alongside `interestLabels`, `neighborhoodAreaLabels`, `venueTypeLabels`).
 - `Chip` now takes an optional `accessibilityLabel` for chips whose visible label is ambiguous (e.g. "Monday Morning").
 - Profile editing in Phase 5 can reuse the per-step schemas in `src/onboarding/steps.ts` and the chip/switch patterns in the step screens.
 
-**Phase 4 should know**
-- Tabs go under the `onboarded` guard in `app/_layout.tsx` (replace `<Stack.Screen name="index" />` with the `(tabs)` group and any detail routes). The `(onboarding)` guard redirects to `/` on completion, so `/` must resolve to Home.
+**Phase 4 additions to reuse**
+- Seed meetups are pinned to weekdays every group member is free (Tompkins crew: Sunday mornings; photo walkers: Saturday afternoons) via `nextWeekdayDateKey()` in `utils/dates.ts`, so titles can name the day. `contracts.test.ts` checks title weekdays and member availability for a seed on each day of the week.
+- Home RSVPs go through `useRespondToMeetup()` only from the Accept/Decline taps; the mutation invalidates the feed, so accepted invitations move to Upcoming and declined ones disappear.
 - Completing consent sets `onboardingCompleted: true` and `meetupInviteConsent: true`; the mock Home feed stays empty without both, so freshly onboarded users see "Not enough people nearby yet" (they aren't in any seed group).
+
+**Phase 5 should know**
+- Replace the `FeaturePlaceholder` and read-only summary in `app/(tabs)/profile.tsx`; keep `<DemoToolsPanel showRoutePreviews />` and Sign out there.
+- Screen tests for Home need `QueryClientProvider` + `AuthProvider` (with a stored mock token) and an Expo Router test wrapper; `MeetupCard` testIDs are `meetup-{id}`, `meetup-{id}-accept|decline|details`.

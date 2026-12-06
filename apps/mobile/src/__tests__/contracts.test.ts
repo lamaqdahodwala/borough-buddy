@@ -1,6 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { formatInTimeZone } from 'date-fns-tz';
 
 import {
+  PILOT_TIMEZONE,
   MeetupProposalSchema,
   PublicMemberSummarySchema,
   SafetyActionRequestSchema,
@@ -78,6 +80,38 @@ describe('seed data', () => {
       const starts = Date.parse(meetup.startsAtIso);
       if (meetup.status === 'completed') expect(starts).toBeLessThan(now);
       else expect(starts).toBeGreaterThan(now);
+    }
+  });
+
+  // One seed per day of the week (Sun Dec 6 … Sat Dec 12), late evening New York time.
+  const seedDays = Array.from({ length: 7 }, (_, i) =>
+    createSeedDb(new Date(`2026-12-${String(7 + i).padStart(2, '0')}T03:30:00Z`)),
+  );
+
+  it('names the real New York weekday in every meetup title, whatever day it is seeded', () => {
+    for (const seeded of seedDays) {
+      for (const meetup of seeded.meetups) {
+        const weekday = formatInTimeZone(meetup.startsAtIso, PILOT_TIMEZONE, 'EEEE');
+        const named = meetup.title.match(
+          /Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday/,
+        );
+        expect(named?.[0]).toBe(weekday);
+      }
+    }
+  });
+
+  it('schedules meetups in a time block every group member is free', () => {
+    const blockOf = (hour: number) => (hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening');
+    for (const seeded of seedDays) {
+      for (const meetup of seeded.meetups) {
+        const day = formatInTimeZone(meetup.startsAtIso, PILOT_TIMEZONE, 'EEE').toLowerCase();
+        const block = blockOf(Number(formatInTimeZone(meetup.startsAtIso, PILOT_TIMEZONE, 'H')));
+        const group = seeded.groups.find((g) => g.id === meetup.groupId)!;
+        for (const memberId of group.memberIds) {
+          const availability = seeded.residents[memberId]!.profile.availability;
+          expect(availability).toContainEqual({ day, block });
+        }
+      }
     }
   });
 });

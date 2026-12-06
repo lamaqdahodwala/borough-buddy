@@ -3,8 +3,10 @@ import {
   formatMeetupDay,
   formatMeetupRange,
   formatMeetupTime,
+  nextWeekdayDateKey,
   pilotDateKey,
   pilotLocalToUtcIso,
+  weekdayOfDateKey,
 } from '@/utils/dates';
 import { hashId, sanitizeLogFields } from '@/utils/logger';
 
@@ -22,6 +24,15 @@ describe('dates (America/New_York)', () => {
   it('adds calendar days across month boundaries', () => {
     expect(addDaysToDateKey('2026-12-30', 3)).toBe('2027-01-02');
     expect(addDaysToDateKey('2026-12-05', -8)).toBe('2026-11-27');
+  });
+
+  it('finds the next given weekday on or after a minimum lead time', () => {
+    // 2026-12-05 is a Saturday.
+    expect(weekdayOfDateKey('2026-12-05')).toBe(6);
+    expect(nextWeekdayDateKey('2026-12-05', 6)).toBe('2026-12-05');
+    expect(nextWeekdayDateKey('2026-12-05', 6, 1)).toBe('2026-12-12');
+    expect(nextWeekdayDateKey('2026-12-05', 0, 2)).toBe('2026-12-13');
+    expect(nextWeekdayDateKey('2026-12-30', 0)).toBe('2027-01-03');
   });
 
   it('formats meetup times in New York time', () => {

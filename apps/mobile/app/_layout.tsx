@@ -8,7 +8,20 @@ import { userMessageFor } from '@/api/errors';
 import { createQueryClient, useMe } from '@/api/queries';
 import { AuthProvider, useAuth } from '@/auth/AuthContext';
 import { Button, ErrorState, LoadingState, Screen } from '@/components';
+import { DemoToolsPanel } from '@/dev/DemoToolsPanel';
 import { colors } from '@/theme/tokens';
+
+function detailOptions(title: string) {
+  return {
+    headerShown: true,
+    title,
+    headerBackTitle: 'Back',
+    headerTintColor: colors.primary,
+    headerTitleStyle: { color: colors.text },
+    headerStyle: { backgroundColor: colors.background },
+    headerShadowVisible: false,
+  };
+}
 
 function RootNavigator() {
   const { status, signOut } = useAuth();
@@ -28,6 +41,7 @@ function RootNavigator() {
       <Screen scroll={false} contentStyle={{ justifyContent: 'center' }}>
         <ErrorState message={userMessageFor(me.error)} onRetry={() => me.refetch()} />
         <Button label="Sign out" variant="ghost" onPress={() => void signOut()} />
+        <DemoToolsPanel />
       </Screen>
     );
   }
@@ -43,7 +57,12 @@ function RootNavigator() {
     >
       <Stack.Protected guard={signedIn} redirectTo="/sign-in">
         <Stack.Protected guard={onboarded} redirectTo="/identity">
-          <Stack.Screen name="index" />
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="events/[id]" options={detailOptions('Meetup details')} />
+          <Stack.Screen name="venues/[id]" options={detailOptions('Venue')} />
+          <Stack.Screen name="messages/[groupId]" options={detailOptions('Group chat')} />
+          <Stack.Screen name="feedback/[eventId]" options={detailOptions('Meetup feedback')} />
+          <Stack.Screen name="notifications" options={detailOptions('Notifications')} />
         </Stack.Protected>
         <Stack.Protected guard={!onboarded} redirectTo="/">
           <Stack.Screen name="(onboarding)" />

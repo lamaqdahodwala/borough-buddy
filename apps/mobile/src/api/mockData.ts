@@ -6,7 +6,12 @@ import type {
   RsvpStatus,
   UserProfile,
 } from '@/api/contracts';
-import { addDaysToDateKey, pilotDateKey, pilotLocalToUtcIso } from '@/utils/dates';
+import {
+  addDaysToDateKey,
+  nextWeekdayDateKey,
+  pilotDateKey,
+  pilotLocalToUtcIso,
+} from '@/utils/dates';
 
 /** Private backend-side record. Never returned directly; the mock client projects public shapes. */
 export interface MockResident {
@@ -300,11 +305,21 @@ export const MEETUP_IDS = {
   gardenFollowUp: 'mtg_garden_follow_up',
 } as const;
 
-/** Builds a fresh demo database with meetup dates relative to `now` in New York time. */
+const SATURDAY = 6;
+const SUNDAY = 0;
+
+/**
+ * Builds a fresh demo database with meetup dates relative to `now` in New York time.
+ * Meetups land on weekdays every group member is free (Tompkins crew: Sunday mornings;
+ * photo walkers: Saturday afternoons) so titles that name the day stay true.
+ */
 export function createSeedDb(now: Date = new Date()): MockDb {
   const today = pilotDateKey(now);
-  const at = (dayOffset: number, time: string) =>
-    pilotLocalToUtcIso(addDaysToDateKey(today, dayOffset), time);
+  const at = (dateKey: string, time: string) => pilotLocalToUtcIso(dateKey, time);
+  const photoWalkDay = nextWeekdayDateKey(today, SATURDAY, 1);
+  const coffeeWalkDay = nextWeekdayDateKey(today, SUNDAY, 2);
+  const followUpDay = addDaysToDateKey(coffeeWalkDay, 7);
+  const bookSwapDay = addDaysToDateKey(coffeeWalkDay, -14);
 
   const residents: Record<string, MockResident> = {};
   for (const persona of PERSONAS) {
@@ -334,12 +349,12 @@ export function createSeedDb(now: Date = new Date()): MockDb {
       {
         id: MEETUP_IDS.firstBookSwap,
         groupId: GROUP_IDS.tompkinsMornings,
-        title: 'Neighborhood book swap',
+        title: 'Sunday morning book swap',
         activitySummary: 'Bring a book you loved and leave with a new one.',
         icebreakers: ['What book do you recommend to everyone?'],
         venueId: 'ven_tompkins_square_library',
-        startsAtIso: at(-8, '11:00'),
-        endsAtIso: at(-8, '12:00'),
+        startsAtIso: at(bookSwapDay, '11:00'),
+        endsAtIso: at(bookSwapDay, '12:00'),
         status: 'completed',
         isFollowUpOffer: false,
         rsvps: {
@@ -353,7 +368,7 @@ export function createSeedDb(now: Date = new Date()): MockDb {
       {
         id: MEETUP_IDS.coffeeWalk,
         groupId: GROUP_IDS.tompkinsMornings,
-        title: 'Morning coffee walk',
+        title: 'Sunday morning coffee walk',
         activitySummary: 'Grab a coffee on your way and take a slow loop around the park together.',
         icebreakers: [
           'What was the first spot you found when you moved to the East Village?',
@@ -361,8 +376,8 @@ export function createSeedDb(now: Date = new Date()): MockDb {
           'What’s one thing you want to try in the neighborhood this season?',
         ],
         venueId: 'ven_tompkins_square_park',
-        startsAtIso: at(6, '10:00'),
-        endsAtIso: at(6, '11:30'),
+        startsAtIso: at(coffeeWalkDay, '10:00'),
+        endsAtIso: at(coffeeWalkDay, '11:30'),
         status: 'proposed',
         isFollowUpOffer: false,
         rsvps: {
@@ -376,7 +391,7 @@ export function createSeedDb(now: Date = new Date()): MockDb {
       {
         id: MEETUP_IDS.photoWalk,
         groupId: GROUP_IDS.alphabetPhoto,
-        title: 'Golden-hour photo walk',
+        title: 'Saturday afternoon photo walk',
         activitySummary:
           'Phones or cameras welcome. We’ll wander the garden and swap our favorite shots.',
         icebreakers: [
@@ -384,8 +399,8 @@ export function createSeedDb(now: Date = new Date()): MockDb {
           'Film, phone or digital — and why?',
         ],
         venueId: 'ven_la_plaza_cultural',
-        startsAtIso: at(3, '15:30'),
-        endsAtIso: at(3, '17:00'),
+        startsAtIso: at(photoWalkDay, '14:00'),
+        endsAtIso: at(photoWalkDay, '15:30'),
         status: 'confirmed',
         isFollowUpOffer: false,
         rsvps: {
@@ -398,13 +413,13 @@ export function createSeedDb(now: Date = new Date()): MockDb {
       {
         id: MEETUP_IDS.gardenFollowUp,
         groupId: GROUP_IDS.tompkinsMornings,
-        title: 'Round two: morning in the garden',
+        title: 'Round two: Sunday morning in the garden',
         activitySummary:
           'Your group clicked at the book swap. Want to meet again among the plants?',
         icebreakers: ['What’s something new you read since the book swap?'],
         venueId: 'ven_6bc_botanical_garden',
-        startsAtIso: at(13, '11:00'),
-        endsAtIso: at(13, '12:30'),
+        startsAtIso: at(followUpDay, '11:00'),
+        endsAtIso: at(followUpDay, '12:30'),
         status: 'proposed',
         isFollowUpOffer: true,
         rsvps: {},

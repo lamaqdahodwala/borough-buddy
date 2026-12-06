@@ -5,6 +5,8 @@ export { Button, type ButtonProps, type ButtonVariant } from './Button';
 export { Card, type CardProps } from './Card';
 export { Chip, type ChipProps } from './Chip';
 export { FeaturePlaceholder, type FeaturePlaceholderProps } from './FeaturePlaceholder';
+export { GroupCard, type GroupCardProps } from './GroupCard';
+export { MeetupCard, type MeetupCardProps } from './MeetupCard';
 export { Screen, type ScreenProps } from './Screen';
 export { SectionHeader, type SectionHeaderProps } from './SectionHeader';
 export {
