@@ -96,6 +96,14 @@ The database starts with an East Village pilot-area record (`MN0303`) but no bou
 
    Set `GLOBAL_AGENT_ENABLED=true` and restart the worker for scheduled runs. Outside production, `pnpm agent:run -- <building-uuid>` exercises the same coordinator logic once. Runs are idempotent per building and ISO week. The coordinator skips publication unless at least four adults opted in, enough residents share an interest and time window, a verified venue is open, and policy checks pass.
 
+   Before enabling either switch, run the read-only database preflight:
+
+   ```bash
+   pnpm ops -- pilot:status <building-uuid>
+   ```
+
+   It checks that the building is active and inside a valid loaded boundary, enough adults opted in, at least four share an interest and weekday, and at least one verified in-range venue or approved facility is available. It reports resident aggregate counts below three as `<3` and records the operator check in the audit log without changing pilot settings. A green database preflight does not certify human review of source data, resident consent, production email delivery, deployment secrets, backups, or physical-device push. The pilot owner must verify those separately and keep both planning switches off until sign-off.
+
 Other operator commands: `facility:add`, `agent:pause`, `event:cancel`, and `reports:list`. Reports are private; the last command prints them only through the restricted operator credential and audits each review. Operator actions are written to the audit log. The scripts use `MIGRATIONS_DATABASE_URL`, so keep that credential restricted.
 
 ## Useful commands

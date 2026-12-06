@@ -11,7 +11,9 @@ const pool = new Pool({
   max: 1,
   application_name: "borough-buddy-operator",
 });
-const [command, ...args] = process.argv.slice(2);
+const operatorArgs = process.argv.slice(2);
+if (operatorArgs[0] === "--") operatorArgs.shift();
+const [command, ...args] = operatorArgs;
 const weekdays = new Set([
   "sunday",
   "monday",
@@ -67,6 +69,153 @@ function csv(value: string | undefined): string[] {
         .map((part) => part.trim())
         .filter(Boolean)
     : [];
+}
+
+type PilotCheck = {
+  label: string;
+  ready: boolean;
+  detail: string;
+};
+
+function printPilotChecks(
+  checks: PilotCheck[],
+  buildingAgentEnabled: boolean,
+): void {
+  for (const check of checks) {
+    console.info(
+      `${check.ready ? "READY" : "BLOCKED"} ${check.label}: ${check.detail}`,
+    );
+  }
+  console.info(
+    `BUILDING PLANNING ${buildingAgentEnabled ? "ON" : "OFF"}; GLOBAL PLANNING ${process.env.GLOBAL_AGENT_ENABLED === "true" ? "ON" : "OFF"}`,
+  );
+  console.info(
+    "Keep both planning switches off until data review, deployment checks, and the pilot owner’s go-live review are complete.",
+  );
+  console.info(
+    "The preflight does not change pilot data or settings; its operator audit entry is recorded. It cannot verify a human venue review, resident consent, deployed secrets, email delivery, or physical-device push.",
+  );
+}
+
+async function pilotStatus(): Promise<void> {
+  const buildingId = z.string().uuid().parse(required(0, "building UUID"));
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    const result = await client.query(
+      `select b.id, b.active, s.agent_enabled, s.min_group_size, s.radius_meters,
+      pa.nta_code, pa.name as area_name,
+      coalesce(pa.boundary_geojson is not null and
+        ST_IsValid(ST_SetSRID(ST_GeomFromGeoJSON(pa.boundary_geojson::text), 4326)), false) as boundary_valid,
+      coalesce(pa.boundary_geojson is not null and
+        ST_Covers(ST_SetSRID(ST_GeomFromGeoJSON(pa.boundary_geojson::text), 4326), b.location::geometry), false) as building_inside,
+      (select count(*)::int from resident_profiles rp
+        where rp.building_id = b.id and rp.opted_in_to_planning and rp.adult_confirmed_at is not null) as opted_in_adults,
+      coalesce((select max(n)::int from (
+        select count(*)::int as n from resident_interests ri
+        join resident_profiles rp using (building_id, user_id)
+        where ri.building_id = b.id and rp.opted_in_to_planning
+        group by ri.interest
+      ) cohorts), 0) as largest_interest_cohort,
+      coalesce((select max(n)::int from (
+        select count(distinct aw.user_id)::int as n from availability_windows aw
+        join resident_profiles rp using (building_id, user_id)
+        where aw.building_id = b.id and rp.opted_in_to_planning
+        group by aw.weekday
+      ) cohorts), 0) as largest_available_day_cohort,
+      (select count(*)::int from amenities a
+        where a.building_id = b.id and a.verification_status = 'verified'
+          and (a.expires_at is null or a.expires_at > now()) and a.public_access
+          and a.cost_cents = 0 and cardinality(a.restrictions) = 0 and a.open_hours is not null
+          and ST_DWithin(a.location, b.location, s.radius_meters)
+          and ST_Covers(ST_SetSRID(ST_GeomFromGeoJSON(pa.boundary_geojson::text), 4326), a.location::geometry)
+          and not exists (select 1 from resident_profiles rp
+            where rp.building_id = b.id and rp.opted_in_to_planning
+              and ST_Distance(a.location, b.location) > rp.max_walk_minutes * 80)
+          and not exists (select 1 from resident_profiles rp
+            cross join lateral unnest(rp.accessibility_needs) as need
+            where rp.building_id = b.id and rp.opted_in_to_planning
+              and not (a.accessibility @> array[need]))) as verified_venues,
+      (select count(*)::int from facilities f
+        where f.building_id = b.id and f.active and f.permission_confirmed
+          and f.open_hours is not null and cardinality(f.rules) = 0
+          and (f.capacity is null or f.capacity >= s.min_group_size)
+          and not exists (select 1 from resident_profiles rp
+            cross join lateral unnest(rp.accessibility_needs) as need
+            where rp.building_id = b.id and rp.opted_in_to_planning
+              and not (f.accessibility @> array[need]))) as approved_facilities
+      from buildings b
+      join pilot_areas pa on pa.id = b.pilot_area_id
+      left join building_settings s on s.building_id = b.id
+      where b.id = $1`,
+      [buildingId],
+    );
+    const row = result.rows[0];
+    if (!row) throw new Error("Building was not found");
+
+    const minimum = Number(row.min_group_size ?? 4);
+    const eligibleAdults = Number(row.opted_in_adults);
+    const interestCohort = Number(row.largest_interest_cohort);
+    const availabilityCohort = Number(row.largest_available_day_cohort);
+    const placeCount =
+      Number(row.verified_venues) + Number(row.approved_facilities);
+    const safeCount = (count: number) => (count < 3 ? "<3" : String(count));
+    const checks: PilotCheck[] = [
+      {
+        label: "Active building",
+        ready: row.active === true && row.min_group_size !== null,
+        detail:
+          row.active === true && row.min_group_size !== null
+            ? "active with settings"
+            : "inactive or missing settings",
+      },
+      {
+        label: "Pilot boundary",
+        ready: row.boundary_valid === true && row.building_inside === true,
+        detail: `${row.area_name} (${row.nta_code}); valid boundary and building point inside: ${row.boundary_valid === true && row.building_inside === true ? "yes" : "no"}`,
+      },
+      {
+        label: "Opted-in adult cohort",
+        ready: eligibleAdults >= minimum,
+        detail: `${safeCount(eligibleAdults)} eligible; ${minimum} required`,
+      },
+      {
+        label: "Shared interest cohort",
+        ready: interestCohort >= minimum,
+        detail: `largest shared interest group has ${safeCount(interestCohort)}; ${minimum} required`,
+      },
+      {
+        label: "Shared availability",
+        ready: availabilityCohort >= minimum,
+        detail: `largest available weekday group has ${safeCount(availabilityCohort)}; ${minimum} required`,
+      },
+      {
+        label: "Planner-eligible places",
+        ready: placeCount > 0,
+        detail: `${placeCount} verified public venue or approved facility in range`,
+      },
+    ];
+    await audit(
+      client,
+      buildingId,
+      "operator.pilot_preflight_run",
+      "building",
+      buildingId,
+      {
+        totalChecks: checks.length,
+        readyChecks: checks.filter((check) => check.ready).length,
+        blockedChecks: checks.filter((check) => !check.ready).length,
+      },
+    );
+    await client.query("commit");
+    printPilotChecks(checks, row.agent_enabled === true);
+    if (checks.some((check) => !check.ready)) process.exitCode = 1;
+  } catch (error) {
+    await client.query("rollback").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 async function audit(
@@ -502,9 +651,12 @@ try {
     case "reports:list":
       await listResidentReports();
       break;
+    case "pilot:status":
+      await pilotStatus();
+      break;
     default:
       throw new Error(
-        "Commands: area:boundary | building:create | amenity:candidate | amenity:verify | facility:add | agent:enable | agent:pause | event:cancel | reports:list",
+        "Commands: area:boundary | building:create | amenity:candidate | amenity:verify | facility:add | pilot:status | agent:enable | agent:pause | event:cancel | reports:list",
       );
   }
 } finally {

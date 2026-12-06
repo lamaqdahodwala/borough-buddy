@@ -131,6 +131,7 @@ pnpm db:generate
 pnpm db:migrate
 pnpm db:seed                 # pilot-area row only
 pnpm ops -- <command> <arguments...>
+pnpm ops -- pilot:status <building-uuid> # read-only pilot database preflight
 pnpm agent:run -- <building-uuid>
 ```
 
@@ -138,4 +139,5 @@ pnpm agent:run -- <building-uuid>
 
 - **Implemented foundation:** monorepo, auth/email OTP, database/RLS/migrations, pilot seed and operator scripts, resident onboarding and preferences, event feed/detail/RSVP/waitlist/feedback, deterministic weekly planner, and in-app/push notification paths.
 - **Pilot setup still required:** real boundary GeoJSON, actual building/facility records, reviewed venue candidates, secrets and mail delivery, EAS project/build credentials, and deployment.
+- **Pilot readiness:** `pnpm ops -- pilot:status <building-uuid>` is a read-only preflight for pilot records; it records its own operator audit event. It checks the boundary, building, opted-in aggregate cohort, and planner-eligible places, suppressing resident aggregate counts below three. It does not verify source review, consent, delivery credentials, deployment, backups, or physical device push; keep planning disabled until the pilot owner signs off.
 - **Later work:** curated external data refresh, weather and local-event conflict data, LLM planner integration (only behind the rules above), CI/evaluation suite, observability, metrics, and hosting. Direct messages, an admin UI, automatically enrolled recurring series, and resident-created events remain out of MVP.

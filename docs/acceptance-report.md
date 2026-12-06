@@ -14,6 +14,10 @@ The database acceptance run used synthetic accounts and the actual API and worke
 
 The API privacy tests verify event disclosure before and after confirmation. Planner and worker tests cover deterministic input ordering, venue and active-event gates, scoped aggregate validation, building-local ISO week and DST, and simulated push outcomes. The push checks distinguish provider acceptance, skipped delivery, invalid tokens, and transient failures.
 
+## Pilot readiness preflight
+
+The `pnpm ops -- pilot:status <building-uuid>` command was smoke-checked against the isolated synthetic acceptance building. It checked pilot records without changing pilot settings, recorded an operator audit entry, and reported the test boundary, cohort, venue, and availability prerequisites as ready while both coordinator switches remained off. This result applies only to synthetic fixtures. The command does not certify source review, building authorization, resident consent, deployment secrets, production email, backups, or physical-device push.
+
 ## Migration and release notes
 
 Migrations 0011 through 0016 add push skip tracking, serialize RSVP changes, recheck policy at confirmation, revoke the planner's base-table reads, audit skipped plans, and require an accepted invitation for an invite-only RSVP. Existing push timestamps are retained. Any skipped notices recorded as sent by the old implementation age out of the seven-day quota window.
